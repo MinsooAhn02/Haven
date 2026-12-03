@@ -1,0 +1,46 @@
+# 보호 필드 암호화 함수 (심화 1-1)
+
+작성 구민철 · 연결 신요찬 · 기준 [심화 구현 명세](../../../docs/구현명세/심화프로젝트_구현명세.md) 2장, 8.1
+
+Django와 분리된 암호화·복호화 함수입니다. 키를 어디서 읽을지(A-D3)와 DB 저장(모델·migration)은 앱 쪽에서 정하고, 이 모듈은 받은 키로 잠그고 푸는 일만 합니다.
+
+## 파일
+
+| 파일 | 내용 |
+|---|---|
+| `fieldcrypto.py` | `encrypt_field`, `decrypt_field`, `build_aad`, `generate_key`, 예외 |
+| `test_fieldcrypto.py` | 단위 시험 (ENC-04~07, AAD 직렬화) |
+| `requirements.txt` | 고정 버전 `cryptography==50.0.2` |
+
+## 앱에서 쓰는 법 (요찬님 확인 필요)
+
+```python
+from fieldcrypto import encrypt_field, decrypt_field, EncryptedField
+
+# 저장: 활성 쓰기 키 하나를 골라 그 버전으로 암호화
+stored = encrypt_field(text, key=active_key, key_version="v1",
+                       record_id=record.pk, owner_id=record.owner_id,
+                       field_name="protected_note")
+# DB에 네 값 저장: stored.format_version, stored.key_version, stored.nonce, stored.ciphertext
+
+# 조회: 행에 적힌 버전의 키로 복호화 (소유자 확인은 앱이 먼저)
+text = decrypt_field(EncryptedField(fv, kv, nonce, ct), keyring={"v1": key},
+                     record_id=record.pk, owner_id=record.owner_id,
+                     field_name="protected_note")
+```
+
+- `record_id`는 암호화 전에 정해져 있어야 합니다(명세 2.3). 새 기록이면 같은 트랜잭션 안에서 기록을 먼저 만들고 보호 필드를 저장합니다.
+- 빈 값과 `None`은 암호화하지 않습니다(`InvalidInput`). "보호 필드 없음"은 앱이 NULL로 저장합니다(A-D1).
+- 실패는 모두 `FieldCryptoError`의 하위 예외입니다. 메시지에 원문·키·암호문을 넣지 않으니, 앱은 예외 종류만 로그에 남기고 사용자에게는 일반 오류 화면을 보여 줍니다.
+
+## 시험 실행
+
+`cryptography`는 **50.0.2로 고정**합니다(A-D2, 12/03 결정). 앱 의존성 파일에는 요찬님이 같은 버전을 적습니다.
+
+```bash
+cd 구민철/심화/fieldcrypto
+pip install -r requirements.txt
+python -m unittest -v test_fieldcrypto
+```
+
+키는 시험마다 새로 만듭니다. 고정 키는 코드에 없습니다.

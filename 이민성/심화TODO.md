@@ -90,7 +90,7 @@
     - db-1 루트 CA: `/etc/postgresql/tls/haven-ca.crt` (3주 `ssl_ca_file`용)
     - web-1 루트 CA: `/etc/haven/tls/haven-ca.crt` (644, 배포 스크립트가 둔다)
     - 3주 web-1 클라이언트 인증서·키: `/etc/haven/tls/web1-client.crt`, `web1-client.key` (키는 앱 실행 사용자 haven 소유, 600)
-- 남은 것: 만료 알림 기준 일수는 권혁민(기타 결정 "만료 알림 실행").
+  - 만료 알림(12/07 권혁민 결정, 기타 결정 "만료 알림 실행"): 남은 기간이 14일 이하이면 만료 임박으로 알린다. web-1에서 systemd timer로 하루 1번 한국 시각 10:00에 실행하고, `Persistent=true`로 서버가 꺼져 있어 놓친 실행은 켜진 뒤 한 번 실행한다.
 - 종료: 1/11 이후 CA 개인키 삭제(A-D7).
 - 12/07 권혁민·이민성 결정
 

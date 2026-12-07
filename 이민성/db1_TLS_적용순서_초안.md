@@ -3,10 +3,12 @@
 - 작성: 이민성 / 상태: 초안 (12/07)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
 - 관련 시험: TLS-01, TLS-03, TLS-07, TLS-08
+- 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법), 권혁민(유효기간 확인)
+- 명령은 아직 서버에서 실행하지 않았다. 12/09~10에 실행한 뒤 결과로 고친다.
 - 0장 값은 12/07 오후 신요찬 님과 정했다.
 - 실제 IP, 인스턴스 ID, 인증서 일련번호는 이 문서와 기록에 적지 않는다. 명령의 `<...>`는 자리표시다.
 
-## 0. 정해야 할 값
+## 0. 정한 값
 
 | 항목 | 값 | 정한 사람 |
 |---|---|---|
@@ -15,58 +17,76 @@
 | web-1 루트 CA 위치 | `/etc/haven/tls/haven-ca.crt` (644) | 이민성 + 신요찬 |
 | 앱 환경값 | `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt` | 신요찬 |
 | 3주차 클라이언트 인증서·키 | `/etc/haven/tls/web1-client.crt`, `/etc/haven/tls/web1-client.key` (키는 앱 실행 사용자 haven 소유, 600), 앱 환경값 `DB_SSLCERT`, `DB_SSLKEY` | 이민성 + 신요찬 |
-| DB 이름 | `<DB이름>` | 기존 설정 확인 |
+| DB 이름 | `haven` | 기존 설정 (`deploy.sh`) |
 
 ## 1. 준비 (12/08~09)
 
-1. **db-1에서 서버 키와 CSR 만들기** (키는 서버 밖으로 내보내지 않는다)
+1. **db-1에 postgres 전용 폴더를 만들고, 그 안에서 postgres 사용자로 키와 CSR 만들기**
+   (키가 홈 폴더에 생기거나, 권한을 바꾸기 전 잠깐이라도 남이 읽을 수 있게 생기지 않도록)
    ```
-   openssl req -new -newkey rsa:2048 -nodes \
-     -keyout server.key -out server.csr \
-     -subj "/CN=db.haven.internal" \
-     -addext "subjectAltName=DNS:db.haven.internal"
+   sudo install -d -o postgres -g postgres -m 700 /etc/postgresql/tls
+   sudo -u postgres sh -c 'cd /etc/postgresql/tls && umask 077 && \
+     openssl req -new -newkey rsa:2048 -nodes \
+       -keyout server.key -out server.csr \
+       -subj "/CN=db.haven.internal" \
+       -addext "subjectAltName=DNS:db.haven.internal"'
    ```
    - `-nodes`: 키에 암호를 걸지 않는다. 암호가 있으면 reload로 인증서를 바꿀 수 없다.
-2. **키 권한 맞추기**
+   - 키는 서버 밖으로 내보내지 않는다. 다른 위치에 사본을 만들지 않는다.
+2. **키 권한 확인**
    ```
-   sudo chown postgres:postgres server.key
-   sudo chmod 600 server.key
+   sudo ls -l /etc/postgresql/tls
    ```
-3. **CSR만 권혁민 님께 전달**
+   기대: `server.key`가 `-rw-------`, 소유자 postgres.
+3. **CSR만 권혁민 님께 전달** (CSR은 공개 정보라 전달해도 된다. 키는 보내지 않는다)
+   ```
+   sudo cat /etc/postgresql/tls/server.csr
+   ```
    - 서명할 때 SAN `DNS:db.haven.internal`이 인증서에 들어가는지 확인 요청.
      (CSR에 SAN이 있어도 서명 설정에 따라 빠질 수 있다.)
 4. **받은 인증서 점검** (적용 전, 하나라도 틀리면 적용하지 않는다)
+   - 받은 `server.crt`와 `haven-ca.crt`(공개 파일)를 postgres 소유, 644로 둔다. (폴더가 postgres 전용이라 `cd`로 들어갈 수 없으므로 전체 경로를 쓴다.)
    ```
-   openssl x509 -in server.crt -noout -subject -enddate -ext subjectAltName
-   openssl verify -CAfile haven-ca.crt server.crt
+   sudo install -o postgres -g postgres -m 644 server.crt haven-ca.crt /etc/postgresql/tls/
+   sudo openssl x509 -in /etc/postgresql/tls/server.crt -noout -subject -dates -ext subjectAltName
+   sudo openssl verify -CAfile /etc/postgresql/tls/haven-ca.crt /etc/postgresql/tls/server.crt
    ```
    - 이름(CN)과 SAN이 `db.haven.internal`인지
-   - 만료일이 발급일로부터 90일인지
+   - 발급일(notBefore)과 만료일(notAfter)이 90일 차이인지
    - `verify` 결과가 `OK`인지
    - 인증서와 키가 짝인지 (두 값이 같아야 한다)
      ```
-     openssl x509 -in server.crt -noout -pubkey | sha256sum
-     sudo openssl pkey -in server.key -pubout | sha256sum
+     sudo openssl x509 -in /etc/postgresql/tls/server.crt -noout -pubkey | sha256sum
+     sudo openssl pkey -in /etc/postgresql/tls/server.key -pubout | sha256sum
      ```
 5. **현재 설정 백업** (서버 안에 보관, Git에 올리지 않는다)
+   - `ALTER SYSTEM`으로 바꾼 값은 `postgresql.conf`가 아니라 데이터 폴더의 `postgresql.auto.conf`에 저장되므로 세 파일을 모두 백업한다.
    ```
-   sudo cp -p <postgresql.conf 경로> <postgresql.conf 경로>.bak-<날짜>
-   sudo cp -p <pg_hba.conf 경로> <pg_hba.conf 경로>.bak-<날짜>
+   sudo cp -p /etc/postgresql/16/main/postgresql.conf /etc/postgresql/16/main/postgresql.conf.bak-<날짜>
+   sudo cp -p /etc/postgresql/16/main/pg_hba.conf /etc/postgresql/16/main/pg_hba.conf.bak-<날짜>
+   sudo cp -p /var/lib/postgresql/16/main/postgresql.auto.conf /var/lib/postgresql/16/main/postgresql.auto.conf.bak-<날짜>
    ```
 
-## 2. 적용 (12/10, db-setup.sh·deploy.sh로)
+## 2. 적용 (12/10, db-setup.sh·web-setup.sh·deploy.sh로)
 
-손으로 설정 파일을 고치지 않고 스크립트에 반영해서 적용한다.
-**순서가 중요하다. 아래 세 단계를 차례로 하고, 각 단계 확인이 통과해야 다음으로 넘어간다.**
+손으로 설정 파일을 고치지 않고 스크립트로 적용한다.
+**아래 세 단계를 차례로 하고, 각 단계 확인이 통과해야 다음으로 넘어간다.**
 
-- 앱 환경값(`verify-full`)을 서버 SSL보다 먼저 배포하면: 서버가 아직 TLS를 안 받으므로 앱이 시작을 거부한다(TLS-08).
-- pg_hba를 `hostssl`로 앱 환경값보다 먼저 바꾸면: 앱이 암호화 없이 접속하는 설정일 때 접속이 끊긴다.
-- 그래서 **서버 SSL 켜기 → 앱 환경값 배포 → pg_hba 잠그기** 순서로 한다.
+순서를 지키는 이유:
+- 신요찬 님 TLS 코드와 `verify-full` 환경값을 서버 SSL보다 먼저 배포하면, 앱이 DB 접속 검증에 실패한다. `deploy.sh`는 migrate 단계에서 멈추고 전환하지 않는다(nothing switched). 단, `haven.env`는 migrate 전에 이미 새 값으로 바뀐다.
+- TLS 코드만 들어가고 환경값이 없으면 앱이 시작을 거부한다(TLS-08). 그래서 TLS 코드 PR은 2-2 바로 직전에 main에 병합한다. 먼저 병합되면 2-2 전까지 모든 배포가 migrate에서 멈춘다(사이트는 이전 release로 유지).
+- pg_hba를 `hostssl`로 먼저 잠그면, 앱이 암호화 없이 접속하는 설정일 때 접속이 끊긴다.
+- 그래서 **db-1 SSL 켜기 → TLS 코드·환경값 배포 → pg_hba 잠그기** 순서로 한다.
+
+> **12/10 스크립트 수정 필요 (조장)** — 지금 스크립트로는 아래 단계를 그대로 할 수 없다.
+> - `db-setup.sh`: pg_hba를 실행할 때마다 `host` 줄로 통째로 다시 쓴다. 2-1과 2-3을 나누려면 단계 선택 옵션이 필요하다(예: `HBA_SSL_ONLY=1`일 때만 web-1 줄을 `hostssl`로). SSL 설정(`ssl`, 인증서·키 경로, 최소 TLS 1.2)도 기존 `listen_addresses`처럼 `ALTER SYSTEM`으로 넣고 reload한다.
+> - `site.conf`·hosts: `DB_HOST`를 이름으로 바꾸면 hosts에 넣을 IP가 남지 않는다. IP를 따로 두는 값(예: `DB_PRIVATE_IP`, 이름은 12/10 확정)을 만들고, 스크립트가 그 값으로 hosts를 넣는다. 중복 줄은 만들지 않고, IP가 바뀌면 고치고, IP 형식이 틀리면 멈추고, 넣은 뒤 `getent`로 확인한다.
+> - `deploy.sh`: `haven.env`에 `DB_SSLMODE`, `DB_SSLROOTCERT` 두 줄을 쓴다.
 
 ### 2-1. db-1 SSL 켜기 (pg_hba는 아직 그대로)
 
-6. 서버 인증서·키·루트 CA를 `/etc/postgresql/tls/`에 둔다. 키는 postgres 소유, 600.
-7. postgresql.conf 설정
+6. 1장에서 서버 인증서·키·루트 CA가 `/etc/postgresql/tls/`에 있는지 확인한다. 키는 postgres 소유, 600.
+7. SSL 설정 (`db-setup.sh`가 `ALTER SYSTEM`으로 넣는다. pg_hba는 `host` 그대로)
    - `ssl = on`
    - `ssl_cert_file = '/etc/postgresql/tls/server.crt'`
    - `ssl_key_file = '/etc/postgresql/tls/server.key'`
@@ -75,52 +95,98 @@
    ```
    sudo systemctl reload postgresql
    ```
-   - `SHOW ssl;` 결과가 `on`인지, PostgreSQL 로그에 오류가 없는지 본다.
+   - SSL이 켜졌는지, PostgreSQL 로그에 오류가 없는지 본다.
+     ```
+     sudo -u postgres psql -c "SHOW ssl;"
+     ```
+     기대: `on`.
    - 이 단계에서는 `host` 줄이 남아 있어 기존 앱 접속이 그대로 된다. 앱 화면이 정상인지 확인한다.
 
-### 2-2. web-1 앱 환경값 배포 (deploy.sh)
+### 2-2. web-1 TLS 코드·환경값 배포
 
 9. web-1에 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 둔다.
-10. web-1 hosts에 `db.haven.internal`이 있는지 `getent hosts db.haven.internal`로 확인한다.
-11. 앱 환경값을 배포하고 앱을 다시 시작한다.
-    - `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`
-    - 환경값 이름은 신요찬 님 코드 PR(앱계약)에 들어간 이름과 같은지 먼저 확인한다.
-12. **TLS-01**: web-1에서 `verify-full`로 접속되고 암호화되는지
+10. web-1 hosts에 `db.haven.internal`을 스크립트로 넣고(손으로 고치지 않음, 2장 머리 "스크립트 수정 필요" 참고) 확인한다.
     ```
-    psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=verify-full sslrootcert=/etc/haven/tls/haven-ca.crt" \
-      -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
+    getent hosts db.haven.internal
     ```
-    기대: `ssl = t`, `version`이 TLSv1.2 이상.
-13. 앱 화면에서 로그인과 글 조회가 되는지 확인한다.
+    기대: db-1 사설 IP 한 줄. 결과는 기록에 남기지 않는다.
+11. `site.conf`의 `DB_HOST`를 `db.haven.internal`로 바꾼다. 손으로 고치지 않고 `web-setup.sh`를 다시 실행한다.
+    - 실행 전에 지금 값을 확인한다: `sudo cat /etc/haven/site.conf` (IP가 들어 있으므로 기록·채팅에 붙이지 않는다).
+    - 필수: `DB_HOST=db.haven.internal`, `ALLOWED_HOSTS`(빠뜨리면 멈춘다).
+    - 기존 값 그대로: `CSRF_TRUSTED_ORIGINS`, `MAIL_FROM`(빠뜨리면 keep_or_die로 멈춘다).
+    - `REPO_URL`, `APP_SUBDIR`를 기본값이 아닌 값으로 쓰고 있었다면 그것도 넘긴다. 안 넘기면 **멈추지 않고 기본값으로 덮어쓴다.**
+    - `web-setup.sh`는 nginx·systemd 설정도 다시 쓴다. 끝난 뒤 앱 화면이 정상인지 확인한다.
+    - 10번(hosts)이 먼저 되어 있어야 한다. 이름을 못 찾으면 다음 배포가 migrate에서 멈춘다.
+12. `deploy.sh`가 `haven.env`에 두 줄을 쓰도록 반영되어 있는지 확인한다: `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`.
+    - 환경값 이름은 신요찬 님 코드 PR(앱계약 1.2)의 이름과 같아야 한다.
+13. web-1에서 실행할 `deploy.sh`가 12번 두 줄이 들어간 새 버전인지 확인한다. 신요찬 님 TLS 코드 PR을 main에 병합하고, 병합된 commit으로 `deploy.sh`를 실행한다.
+    ```
+    sudo bash deploy.sh <병합된 40자리 commit SHA>
+    ```
+14. **TLS-01**: 앱 설정 그대로 암호화 접속이 되는지 확인한다. web-1에는 psql이 없으므로 앱 가상환경으로 확인한다. `haven.env`가 root:haven 640이라 `sudo -i`로 root가 된 뒤 실행한다. 앱 폴더는 `site.conf`의 `APP_SUBDIR`과 같아야 한다.
+    ```
+    cd /srv/haven/current/신요찬/app && set -a && source /etc/haven/haven.env && set +a && \
+    runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "from django.db import connection as c; cur=c.cursor(); cur.execute('SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid()'); print(cur.fetchone())"
+    ```
+    기대: `(True, 'TLSv1.3')` 또는 `(True, 'TLSv1.2')`.
+15. 앱 화면에서 로그인과 글 조회가 되는지 확인한다.
 
 ### 2-3. pg_hba 잠그기 (db-setup.sh)
 
-14. pg_hba.conf
+16. pg_hba.conf
     - web-1 IP의 haven_app, haven_owner 줄을 `hostssl`로 바꾼다.
-    - 같은 대상의 `host` 줄은 남기지 않는다 (TLS-03).
+    - web-1의 haven_app, haven_owner `host` 줄은 남기지 않는다 (TLS-03).
+    - 맨 아래 `host all all 0.0.0.0/0 reject`, `host all all ::/0 reject` 두 줄은 `host` 그대로 둔다 (암호화 여부와 상관없이 나머지를 거부하는 줄).
     - `local postgres peer`는 그대로 둔다.
     - 3주차에 `clientcert=verify-full`을 추가한다 (이번 단계에서는 넣지 않는다).
-15. **reload** (안 되면 재시작) 뒤 앱 화면이 계속 정상인지 확인한다.
+17. **reload** (안 되면 재시작) 뒤 앱 화면이 계속 정상인지 확인한다.
 
 ## 3. 확인
 
-16. **TLS-03**: 암호화 없이 접속하면 거부되는지
+아래 명령은 14번과 같은 방식(`sudo -i` 뒤, 앱 폴더에서 `haven.env`를 읽고 haven 사용자로 실행)으로 돌린다.
+**오류 내용 전체를 출력하지 않는다.** psycopg 오류 문장에는 db-1·web-1 IP가 들어가므로, 결과는 PASS/FAIL만 출력한다.
+
+18. **TLS-03**: 암호화 없이 접속하면 거부되는지
     ```
-    psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=disable"
+    runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "
+    import psycopg
+    from django.db import connection as c
+    p = c.get_connection_params(); p['sslmode'] = 'disable'
+    try:
+        psycopg.connect(**p).close(); print('FAIL: 평문 접속됨')
+    except psycopg.OperationalError as e:
+        print('PASS' if 'no encryption' in str(e) else 'CHECK: 다른 이유로 실패')
+    "
     ```
-    기대: `no pg_hba.conf entry ... no encryption` 거부.
-17. **이름 확인**: IP로 `verify-full` 접속하면 이름 불일치로 실패하는지 (SAN이 이름만 갖고 있으므로)
-18. TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.
-19. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
+    기대: `PASS` (pg_hba에 평문 규칙이 없어 거부).
+19. **이름 확인**: IP로 `verify-full` 접속하면 이름 불일치로 실패하는지 (SAN이 이름만 갖고 있으므로). IP는 명령에 적지 않고 hosts에서 읽는다.
+    ```
+    runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "
+    import psycopg, socket
+    from django.db import connection as c
+    p = c.get_connection_params(); p['host'] = socket.gethostbyname('db.haven.internal')
+    try:
+        psycopg.connect(**p).close(); print('FAIL: 이름 검증 없이 접속됨')
+    except psycopg.OperationalError as e:
+        print('PASS' if 'does not match' in str(e) else 'CHECK: 다른 이유로 실패')
+    "
+    ```
+    기대: `PASS`.
+20. 14번 TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.
+21. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
 
 ## 4. 되돌리기 (TLS-07)
 
-- 문제가 난 단계만 되돌린다. 2-3에서 문제가 나면 pg_hba만, 2-2에서 문제가 나면 앱 환경값만 이전 값으로 돌린다.
+문제가 난 단계만 되돌린다. **여러 단계를 되돌릴 때는 거꾸로(2-3 → 2-2 → 2-1) 한다.** 2-2가 끝난 뒤 2-1(SSL)만 끄면 앱이 `verify-full`이라 바로 끊긴다.
 
-1. 5번 백업으로 postgresql.conf, pg_hba.conf 복구 (앱 환경값은 이전 배포로)
-2. reload (안 되면 재시작)
-3. web-1에서 앱 접속 확인
-4. 원인과 되돌린 시각을 운영기록에 남긴다
+- **2-3에서 문제**: 5번 백업으로 pg_hba.conf 복구 → reload → 앱 접속 확인.
+- **2-1에서 문제**: 5번 백업으로 `postgresql.auto.conf`(와 postgresql.conf) 복구, 또는 `ALTER SYSTEM RESET`으로 SSL 값 되돌리기 → reload(안 되면 재시작) → 앱 접속 확인.
+- **2-2에서 문제**: 환경값만 예전으로 돌리면 TLS 코드가 시작을 거부한다(TLS-08). **코드와 환경값을 함께** 되돌린다.
+  - TLS 코드가 들어가기 전 commit으로 `deploy.sh`를 다시 실행한다. `haven.env`도 이때 다시 쓰인다.
+  - `deploy.sh`는 DB migration을 되돌리지 않는다. 이전 commit으로 안전하게 되돌리려면 TLS 코드 PR에 migration이 없어야 한다 (신요찬 님 확인).
+  - `deploy.sh` 자동 되돌리기(health check 실패 시)는 release만 되돌리고 `haven.env`는 새 값으로 남는다. 자동 되돌리기가 일어났으면 이전 commit으로 `deploy.sh`를 한 번 더 실행해 둘을 맞춘다.
+  - hosts나 이름 문제라면 `web-setup.sh`를 이전 `DB_HOST`로 다시 실행한다. 실제 IP는 문서에 적지 않는다.
+- 마지막으로 원인과 되돌린 시각을 운영기록에 남긴다.
 
 ## 5. 예외 상황
 
@@ -128,13 +194,20 @@
 |---|---|---|
 | 키 권한·소유자가 틀림 | 로그에 키 권한 오류, SSL이 켜지지 않음 | postgres 소유, 600으로 고치고 reload |
 | 인증서와 키 짝이 안 맞음 | 로그에 키 불일치 오류 | 4번 짝 확인부터 다시. 키를 새로 만들었다면 CSR도 다시 보낸다 |
-| SAN이 다르거나 없음 | web-1 접속 시 이름 불일치 오류 | 권혁민 님께 재서명 요청 |
-| web-1에 `db.haven.internal`이 없음 | 이름을 찾지 못함 | `getent hosts db.haven.internal`로 확인, deploy.sh hosts 항목 점검 |
+| SAN이 다르거나 없음 | 이름 불일치로 접속 실패 | 권혁민 님께 재서명 요청 |
+| web-1에 `db.haven.internal`이 없음 | 이름을 찾지 못해 migrate에서 멈춤 | `getent hosts db.haven.internal`로 확인, hosts 항목 점검 |
 | web-1 루트 CA 파일이 다름 | 인증서 검증 실패 | web-1 CA 파일이 권혁민 님 루트 CA인지 확인 |
 | 인증서 만료 | 검증 실패 | 새 인증서 받아 교체 후 reload |
 | reload 중 인증서 파일 오류 | 새 SSL 설정이 들어가지 않음 | PostgreSQL은 reload 오류 시 예전 SSL 설정을 유지한다. 로그 확인 뒤 고쳐서 다시 reload |
-| 재시작 때 인증서 오류 | DB가 켜지지 않음 | 4번 되돌리기 1~3을 바로 진행 |
-| 앱이 `verify-full` 없이 접속 | 검증 없이 연결될 위험 | 앱 설정은 fail closed (TLS-08). 값이 없거나 틀리면 연결하지 않아야 한다 |
+| 재시작 때 인증서 오류 | DB가 켜지지 않음 | 4장 되돌리기를 바로 진행 |
+| TLS 코드가 2-2보다 먼저 main에 병합됨 | 모든 배포가 migrate에서 멈춤 (사이트는 이전 release 유지) | 2-2를 바로 진행하거나, 병합을 되돌리는 PR을 올린다 |
+| 서버 SSL 전에 TLS 코드·환경값 배포 | 접속 검증 실패, migrate에서 멈춤 (nothing switched) | 2-1부터 다시. `haven.env`는 이미 새 값이므로 이전 commit으로 `deploy.sh`를 다시 실행해 맞춘다 |
+| 환경값이 없거나 `verify-full`이 아님 | 앱이 시작을 거부 (TLS-08) | `deploy.sh`의 `haven.env` 두 줄 확인 후 다시 배포 |
+| `web-setup.sh` 재실행 때 기존 값 누락 | keep_or_die로 멈춤 (아무것도 안 바뀜) | 기존 `CSRF_TRUSTED_ORIGINS`, `MAIL_FROM`을 같이 넘겨 다시 실행 |
+| `web-setup.sh` 재실행 때 `REPO_URL`·`APP_SUBDIR` 누락 | 멈추지 않고 기본값으로 덮어씀 | 11번에서 지금 `site.conf` 값을 확인하고 그대로 넘긴다 |
+| SSL 설정 백업 누락 (`postgresql.auto.conf`) | 2-1을 되돌릴 수 없음 | 5번에서 세 파일 백업. 없으면 `ALTER SYSTEM RESET`으로 되돌린다 |
+| pg_hba의 `reject` 줄까지 `hostssl`로 바꿈 | 평문 접속이 `reject` 대신 다른 규칙으로 흘러갈 수 있음 | `reject` 두 줄은 `host` 그대로 |
+| 확인 명령이 오류 내용을 그대로 출력 | IP가 기록에 남음 | PASS/FAIL만 출력하는 3장 명령을 쓴다. 남았으면 가린 뒤 기록 |
 
 ## 6. 지키는 것
 

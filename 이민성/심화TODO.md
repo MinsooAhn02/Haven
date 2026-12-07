@@ -109,7 +109,7 @@
   - mTLS는 기존 인증 위에 한 겹 더하는 방식이라 비밀번호나 인증서 하나가 유출돼도 접속할 수 없고, 문제 시 옵션만 빼서 되돌릴 수 있다. 인증서 1개 + 이름 매핑이 관리가 단순하다.
   - 서버 개인키에 암호를 걸면 reload로 인증서를 바꿀 수 없어 재시작(서비스 중단)이 필요해진다.
   - 앱 환경값(12/07 신요찬과 확정): `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. 3주에 `DB_SSLCERT`, `DB_SSLKEY` 추가. 이 이름은 아직 앱계약에 없으며, 신요찬 코드 PR에서 앱계약에 반영한다.
-  - 적용 순서(12/10): db-1 SSL 켜기(pg_hba는 그대로) → web-1 앱 환경값 배포·TLS-01 확인 → pg_hba를 `hostssl`로 잠그기·TLS-03 확인. 앱 환경값을 먼저 배포하면 앱이 시작을 거부하고, pg_hba를 먼저 잠그면 앱 접속이 끊길 수 있다.
+  - 적용 순서(12/10): db-1 SSL 켜기(pg_hba는 그대로) → web-1 TLS 코드·환경값 배포·TLS-01 확인 → pg_hba를 `hostssl`로 잠그기·TLS-03 확인. 신요찬 TLS 코드 PR은 이 배포 바로 직전에 병합한다. 서버 SSL 전에 배포하면 접속 검증이 실패해 `deploy.sh`가 migrate에서 멈추고, pg_hba를 먼저 잠그면 앱 접속이 끊길 수 있다. 자세한 순서는 `db1_TLS_적용순서_초안.md`.
   - 시작 거부(TLS-08): DB가 localhost가 아니면 `DB_SSLMODE=verify-full`과 CA 파일이 둘 다 있어야 앱이 시작한다. 값이 없거나 다른 값이면 시작하지 않는다. 신요찬이 2주 TLS 적용 전에 코드 PR로 넣는다.
 - 12/07 이민성 결정
 

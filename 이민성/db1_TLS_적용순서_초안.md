@@ -2,7 +2,7 @@
 
 - 작성: 이민성 / 상태: 초안 (12/07)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
-- 관련 시험: TLS-01, TLS-03, TLS-07, TLS-08
+- 관련 시험: TLS-01, TLS-02, TLS-03, TLS-07, TLS-08
 - 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법, 새 deploy.sh 선배포, TLS PR migration 없음), 권혁민(유효기간 확인, CA 지문·CSR 공개키 해시 대조, serverAuth·CA:FALSE 확인)
 - 명령은 아직 서버에서 실행하지 않았다. 12/09~10에 실행한 뒤 결과로 고친다.
 - 0장 값은 12/07 오후 신요찬 님과 정했다.
@@ -47,6 +47,7 @@
    - 서명할 때 SAN `DNS:db.haven.internal`이 인증서에 들어가는지 확인 요청.
      (CSR에 SAN이 있어도 서명 설정에 따라 빠질 수 있다.)
 4. **받은 인증서 점검** (적용 전, 하나라도 틀리면 적용하지 않는다)
+   - 먼저 서버 시각을 확인한다(db-1, web-1 모두). 시각이 틀리면 정상 인증서도 만료·아직 유효하지 않음으로 판정된다(명세 6.1). `timedatectl`에서 `System clock synchronized: yes`가 아니면 적용하지 않고 원인부터 확인한다.
    - 받은 `server.crt`와 `haven-ca.crt`(공개 파일)를 postgres 소유, 644로 둔다. (폴더가 postgres 전용이라 `cd`로 들어갈 수 없으므로 전체 경로를 쓴다.)
    ```
    sudo install -o postgres -g postgres -m 644 server.crt haven-ca.crt /etc/postgresql/tls/
@@ -199,8 +200,26 @@
     "
     ```
     기대: `PASS`.
-20. 14번 TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.
-21. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
+20. **TLS-02 미신뢰 CA**: 다른 CA 파일로 검증하면 실패하는지 (서비스 영향 없음). 권혁민 님이 실패 시험용으로 만든 다른 CA의 공개 인증서를 web-1의 임시 위치에 둔다.
+    ```
+    runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "
+    import psycopg
+    from django.db import connection as c
+    p = c.get_connection_params(); p['sslrootcert'] = '<다른 CA 공개 인증서 임시 경로>'
+    try:
+        psycopg.connect(**p).close(); print('FAIL: 미신뢰 CA로 접속됨')
+    except psycopg.OperationalError as e:
+        print('PASS' if 'certificate verify failed' in str(e) else 'CHECK: 다른 이유로 실패')
+    "
+    ```
+    기대: `PASS`. 끝나면 임시 CA 파일을 지운다.
+21. **TLS-02 만료**: db-1 서버 인증서를 권혁민 님이 발급한 **만료된 시험용 인증서**(같은 SAN)로 잠깐 바꿔 실패하는지 본다. 서비스가 잠깐 끊기므로 공지한 시각에 하고 바로 되돌린다(TLS-07과 같은 방식).
+    1. 지금 인증서·키를 서버 안에 보관 → 만료 인증서로 교체 → reload
+    2. web-1에서 19번과 같은 방식으로 접속 시도. 판정 문구는 `certificate has expired`
+    3. 보관한 인증서·키 복구 → reload → 14번 TLS-01 확인
+    - 만료 인증서는 운영 설정에 남기지 않는다(A-D5 "실패 시험용은 따로 발급").
+22. 14번 TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.
+23. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
 
 ## 4. 되돌리기 (TLS-07)
 

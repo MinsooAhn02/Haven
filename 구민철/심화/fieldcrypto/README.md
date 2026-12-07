@@ -34,6 +34,16 @@ text = decrypt_field(EncryptedField(fv, kv, nonce, ct), keyring={"v1": key},
 - 빈 값과 `None`은 암호화하지 않습니다(`InvalidInput`). "보호 필드 없음"은 앱이 NULL로 저장합니다(A-D1).
 - 실패는 모두 `FieldCryptoError`의 하위 예외입니다. 메시지에 원문·키·암호문을 넣지 않으니, 앱은 예외 종류만 로그에 남기고 사용자에게는 일반 오류 화면을 보여 줍니다.
 
+앱 요청 로그 `action` 대응 (신요찬 결정, 앱계약 10.3, #311):
+
+| 예외 | `action` |
+|---|---|
+| `DecryptionFailed` | `note_auth_failed` |
+| `UnknownKeyVersion` | `note_key_unknown` |
+| `UnsupportedFormat`, `MalformedCiphertext` | `note_format_unknown` |
+| `InvalidKey` | `note_key_unavailable` |
+| `InvalidInput` | 복호화 때 `note_format_unknown`. 암호화 때는 앱 결함으로 보고 범주 없이 일반 500 |
+
 ## 키 교체 때 재암호화 (명세 5장, A-D4 확정 전 초안)
 
 ```python

@@ -194,6 +194,47 @@ def decrypt_field(
         raise DecryptionFailed("복호화 결과가 UTF-8이 아님") from None
 
 
+def needs_rekey(stored: EncryptedField, *, active_key_version: str) -> bool:
+    """재암호화 대상인지 본다. 이미 활성 버전이면 False(재시도 때 건너뜀, 명세 5.1)."""
+    if not isinstance(stored, EncryptedField):
+        raise MalformedCiphertext("저장 묶음 형식이 아님")
+    return stored.key_version != _check_key_version(active_key_version)
+
+
+def reencrypt_field(
+    stored: EncryptedField,
+    *,
+    keyring: Mapping[str, bytes],
+    new_key: bytes,
+    new_key_version: str,
+    record_id: RecordId,
+    owner_id: RecordId,
+    field_name: str,
+) -> EncryptedField:
+    """옛 키로 풀고 새 키로 다시 잠근 저장 묶음을 돌려준다(키 교체, 명세 5장).
+
+    - 원문은 돌려주지 않는다. 같은 기록·소유자·필드 그대로만 옮긴다(다른 기록으로 못 옮김).
+    - 어느 단계든 실패하면 예외만 내고 새 묶음을 만들지 않는다. 호출자는 기존 행을 그대로 둔다.
+    - 이미 새 버전이면 InvalidInput(needs_rekey로 먼저 걸러 건너뜀으로 센다).
+    - DB 갱신(조건부 갱신·행 잠금)과 실행 ID·수량 기록은 앱 쪽(신요찬, A-D4)이 맡는다.
+    """
+    new_key_bytes = _check_key(new_key)
+    version = _check_key_version(new_key_version)
+    if not needs_rekey(stored, active_key_version=version):
+        raise InvalidInput("이미 새 key_version으로 암호화된 묶음임")
+    plaintext = decrypt_field(
+        stored, keyring=keyring, record_id=record_id, owner_id=owner_id, field_name=field_name
+    )
+    return encrypt_field(
+        plaintext,
+        key=new_key_bytes,
+        key_version=version,
+        record_id=record_id,
+        owner_id=owner_id,
+        field_name=field_name,
+    )
+
+
 def generate_key() -> bytes:
     """시험·키 생성용 32바이트 난수 키. 만든 키를 코드나 Git에 넣지 않는다."""
     return AESGCM.generate_key(bit_length=KEY_BYTES * 8)

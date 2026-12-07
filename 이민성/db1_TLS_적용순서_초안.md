@@ -54,48 +54,70 @@
    sudo cp -p <pg_hba.conf 경로> <pg_hba.conf 경로>.bak-<날짜>
    ```
 
-## 2. 적용 (12/10, db-setup.sh로)
+## 2. 적용 (12/10, db-setup.sh·deploy.sh로)
 
-손으로 설정 파일을 고치지 않고 db-setup.sh에 반영해서 적용한다.
+손으로 설정 파일을 고치지 않고 스크립트에 반영해서 적용한다.
+**순서가 중요하다. 아래 세 단계를 차례로 하고, 각 단계 확인이 통과해야 다음으로 넘어간다.**
+
+- 앱 환경값(`verify-full`)을 서버 SSL보다 먼저 배포하면: 서버가 아직 TLS를 안 받으므로 앱이 시작을 거부한다(TLS-08).
+- pg_hba를 `hostssl`로 앱 환경값보다 먼저 바꾸면: 앱이 암호화 없이 접속하는 설정일 때 접속이 끊긴다.
+- 그래서 **서버 SSL 켜기 → 앱 환경값 배포 → pg_hba 잠그기** 순서로 한다.
+
+### 2-1. db-1 SSL 켜기 (pg_hba는 아직 그대로)
 
 6. 서버 인증서·키·루트 CA를 `/etc/postgresql/tls/`에 둔다. 키는 postgres 소유, 600.
-   web-1에는 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 둔다 (deploy.sh).
 7. postgresql.conf 설정
    - `ssl = on`
    - `ssl_cert_file = '/etc/postgresql/tls/server.crt'`
    - `ssl_key_file = '/etc/postgresql/tls/server.key'`
    - `ssl_min_protocol_version = 'TLSv1.2'`
-8. pg_hba.conf
-   - web-1 IP의 haven_app, haven_owner 줄을 `hostssl`로 바꾼다.
-   - 같은 대상의 `host` 줄은 남기지 않는다 (TLS-03).
-   - `local postgres peer`는 그대로 둔다.
-   - 3주차에 `clientcert=verify-full`을 추가한다 (이번 단계에서는 넣지 않는다).
-9. **reload** (안 되면 재시작)
+8. **reload** (안 되면 재시작)
    ```
    sudo systemctl reload postgresql
    ```
-   reload 뒤 `SHOW ssl;` 결과가 `on`인지, PostgreSQL 로그에 오류가 없는지 본다.
+   - `SHOW ssl;` 결과가 `on`인지, PostgreSQL 로그에 오류가 없는지 본다.
+   - 이 단계에서는 `host` 줄이 남아 있어 기존 앱 접속이 그대로 된다. 앱 화면이 정상인지 확인한다.
 
-## 3. 확인
+### 2-2. web-1 앱 환경값 배포 (deploy.sh)
 
-10. **TLS-01**: web-1에서 `verify-full`로 접속되고 암호화되는지
+9. web-1에 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 둔다.
+10. web-1 hosts에 `db.haven.internal`이 있는지 `getent hosts db.haven.internal`로 확인한다.
+11. 앱 환경값을 배포하고 앱을 다시 시작한다.
+    - `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`
+    - 환경값 이름은 신요찬 님 코드 PR(앱계약)에 들어간 이름과 같은지 먼저 확인한다.
+12. **TLS-01**: web-1에서 `verify-full`로 접속되고 암호화되는지
     ```
     psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=verify-full sslrootcert=/etc/haven/tls/haven-ca.crt" \
       -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
     ```
     기대: `ssl = t`, `version`이 TLSv1.2 이상.
-11. **TLS-03**: 암호화 없이 접속하면 거부되는지
+13. 앱 화면에서 로그인과 글 조회가 되는지 확인한다.
+
+### 2-3. pg_hba 잠그기 (db-setup.sh)
+
+14. pg_hba.conf
+    - web-1 IP의 haven_app, haven_owner 줄을 `hostssl`로 바꾼다.
+    - 같은 대상의 `host` 줄은 남기지 않는다 (TLS-03).
+    - `local postgres peer`는 그대로 둔다.
+    - 3주차에 `clientcert=verify-full`을 추가한다 (이번 단계에서는 넣지 않는다).
+15. **reload** (안 되면 재시작) 뒤 앱 화면이 계속 정상인지 확인한다.
+
+## 3. 확인
+
+16. **TLS-03**: 암호화 없이 접속하면 거부되는지
     ```
     psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=disable"
     ```
     기대: `no pg_hba.conf entry ... no encryption` 거부.
-12. **이름 확인**: IP로 `verify-full` 접속하면 이름 불일치로 실패하는지 (SAN이 이름만 갖고 있으므로)
-13. 앱 화면에서 로그인과 글 조회가 되는지
-14. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
+17. **이름 확인**: IP로 `verify-full` 접속하면 이름 불일치로 실패하는지 (SAN이 이름만 갖고 있으므로)
+18. TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.
+19. 운영기록에 남긴다. IP, 인증서 일련번호, 호스트 이름은 가린다.
 
 ## 4. 되돌리기 (TLS-07)
 
-1. 5번 백업으로 postgresql.conf, pg_hba.conf 복구
+- 문제가 난 단계만 되돌린다. 2-3에서 문제가 나면 pg_hba만, 2-2에서 문제가 나면 앱 환경값만 이전 값으로 돌린다.
+
+1. 5번 백업으로 postgresql.conf, pg_hba.conf 복구 (앱 환경값은 이전 배포로)
 2. reload (안 되면 재시작)
 3. web-1에서 앱 접속 확인
 4. 원인과 되돌린 시각을 운영기록에 남긴다

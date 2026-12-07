@@ -90,7 +90,7 @@
     - db-1 루트 CA: `/etc/postgresql/tls/haven-ca.crt` (3주 `ssl_ca_file`용)
     - web-1 루트 CA: `/etc/haven/tls/haven-ca.crt` (644, 배포 스크립트가 둔다)
     - 3주 web-1 클라이언트 인증서·키: `/etc/haven/tls/web1-client.crt`, `web1-client.key` (키는 앱 실행 사용자 haven 소유, 600)
-  - 만료 알림(12/07 권혁민 결정, 기타 결정 "만료 알림 실행"): 남은 기간이 14일 이하이면 만료 임박으로 알린다. web-1에서 systemd timer로 하루 1번 한국 시각 10:00에 실행하고, `Persistent=true`로 서버가 꺼져 있어 놓친 실행은 켜진 뒤 한 번 실행한다.
+- 남은 것: 만료 알림(기타 결정 "만료 알림 실행", 권혁민 담당)은 권혁민 PR로 확정한다. 12/07 권혁민이 공유한 안: 남은 기간 14일 이하이면 만료 임박으로 알림, web-1에서 systemd timer로 한국 시각 10:00 하루 1번, `Persistent=true`로 놓친 실행은 켜진 뒤 한 번. 확정 전에 맞출 것: 평일·매일 중 하나, timer에 `Asia/Seoul` 명시(EC2 기본 시각은 UTC).
 - 종료: 1/11 이후 CA 개인키 삭제(A-D7).
 - 12/07 권혁민·이민성 결정
 
@@ -108,7 +108,8 @@
   - `hostssl`만 남기면 평문 접속은 규칙에 안 맞아 서버가 거부한다.
   - mTLS는 기존 인증 위에 한 겹 더하는 방식이라 비밀번호나 인증서 하나가 유출돼도 접속할 수 없고, 문제 시 옵션만 빼서 되돌릴 수 있다. 인증서 1개 + 이름 매핑이 관리가 단순하다.
   - 서버 개인키에 암호를 걸면 reload로 인증서를 바꿀 수 없어 재시작(서비스 중단)이 필요해진다.
-  - 앱 환경값(12/07 신요찬과 확정): `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. 3주에 `DB_SSLCERT`, `DB_SSLKEY` 추가.
+  - 앱 환경값(12/07 신요찬과 확정): `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. 3주에 `DB_SSLCERT`, `DB_SSLKEY` 추가. 이 이름은 아직 앱계약에 없으며, 신요찬 코드 PR에서 앱계약에 반영한다.
+  - 적용 순서(12/10): db-1 SSL 켜기(pg_hba는 그대로) → web-1 앱 환경값 배포·TLS-01 확인 → pg_hba를 `hostssl`로 잠그기·TLS-03 확인. 앱 환경값을 먼저 배포하면 앱이 시작을 거부하고, pg_hba를 먼저 잠그면 앱 접속이 끊길 수 있다.
   - 시작 거부(TLS-08): DB가 localhost가 아니면 `DB_SSLMODE=verify-full`과 CA 파일이 둘 다 있어야 앱이 시작한다. 값이 없거나 다른 값이면 시작하지 않는다. 신요찬이 2주 TLS 적용 전에 코드 PR로 넣는다.
 - 12/07 이민성 결정
 

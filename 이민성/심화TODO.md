@@ -24,8 +24,30 @@
 
 **12/09~11 구현**
 
-- [ ] db-1 TLS 설정 준비와 되돌리기 절차
-- [ ] `db-setup.sh`의 접속 정책을 TLS 필수(`hostssl`)로, `deploy.sh`가 쓰는 환경값(CA 경로, 검증 모드, 키 위치)을 추가하는 수정 준비
+- [ ] db-1 TLS 설정 준비와 되돌리기 절차 (`db1_TLS_적용순서_초안.md`, 12/09 서버에서 실행 후 결과 반영)
+- [ ] **12/10 스크립트 PR** (요찬 TLS 코드 PR보다 **먼저** 병합. 12/07 #313·#314 리뷰에서 정함)
+  - `db-setup.sh`
+    - pg_hba 단계 선택 옵션: 처음(2-1)은 web-1 줄 `host` 유지, 잠글 때(2-3)만 `hostssl`. 맨 아래 `reject` 두 줄은 항상 `host`.
+    - SSL 설정(`ssl`, 인증서·키 경로, 최소 TLS 1.2)은 `ALTER SYSTEM`으로 넣고 reload. 되돌리기용으로 `postgresql.auto.conf`도 백업 대상.
+  - `site.conf`·hosts
+    - `DB_HOST`를 `db.haven.internal`로 바꾸면 IP가 사라지므로 hosts용 IP 값을 따로 둔다(예: `DB_PRIVATE_IP`, 이름은 12/10 확정).
+    - 스크립트가 web-1 hosts에 넣는다(손으로 고치지 않음). 같은 이름 줄이 있으면 중복으로 넣지 않고, IP가 바뀌었으면 고치고, IP 형식이 틀리면 바꾸기 전에 멈추고, 넣은 뒤 `getent hosts db.haven.internal`로 확인.
+  - `deploy.sh`의 `haven.env`
+    - TLS: `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`
+    - 보호 메모 키: `HAVEN_NOTE_KEY_REGION`은 항상 `AWS_REGION` 값으로 쓴다. `HAVEN_NOTE_KEY_PREFIX`는 앱 기본값이라 쓰지 않는다.
+    - `HAVEN_NOTE_KEY_ACTIVE`·`HAVEN_NOTE_KEY_VERSIONS` 검사(앱계약 1.2와 같게, 바꾸기 전에 검사):
+      - 둘 다 없음 → 통과, 두 줄은 쓰지 않음 (키는 12/11 생성이라 12/10~11은 이 상태)
+      - 한쪽만 있음 → 멈춤
+      - 형식 틀림 → 멈춤. 버전은 `v` + 0으로 시작하지 않는 숫자(`v1`, `v10` 허용 / `v01`, `V1` 거부). 공백·줄바꿈·따옴표도 거부.
+      - VERSIONS 중복 → 멈춤
+      - ACTIVE가 VERSIONS에 없음 → 멈춤
+      - 둘 다 있고 맞음 → 두 줄 씀
+    - `site.conf`의 ACTIVE·VERSIONS는 `keep_or_die`로 보호(한 번 들어간 값을 `web-setup.sh` 재실행 때 빠뜨려 v1로 덮이는 것 방지).
+    - 키 버전 변경은 "`site.conf` 변경 → `deploy.sh` 재실행"으로 반영. 배포가 실패해도 `haven.env`는 새 값으로 남는다.
+  - 시험: 위 각 경우(정상, 둘 다 없음, 한쪽만, 형식 오류, 중복, ACTIVE 미포함, hosts 중복·IP 변경·IP 형식 오류)를 기존 `test-site-lib.sh`처럼 root·AWS 없이 돌릴 수 있게 추가.
+- [ ] **12/10 배포 순서** (`db1_TLS_적용순서_초안.md` 12·13번)
+  - 스크립트 PR 병합 → 그 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`가 전환, 두 번째부터 새 `deploy.sh`) → `haven.env`에 `DB_SSL` 두 줄 확인 → 요찬 TLS 코드 PR 병합 → 배포
+  - 요찬 TLS PR 병합 직전 `makemigrations --check` 결과를 PR 댓글로 남기기로 함(요찬). 보호 메모 PR(migration 0003)은 12/10 전에 병합하지 않는다.
 
 ### 2주 · 12/14~12/18 · 필수 기능 통합·완료
 

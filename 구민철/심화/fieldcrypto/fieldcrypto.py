@@ -11,6 +11,7 @@ Django와 분리된 순수 함수 모음이다. 키를 어디서 읽을지(A-D3)
 - AAD: 앱 이름, 형식 버전, 기록 ID, 소유자 ID, 필드명을 이 순서로,
   각 값을 UTF-8 bytes로 바꾼 뒤 "4바이트 길이(big-endian) + 값"으로 이어 붙인다.
   길이를 앞에 두므로 구분자 결합의 모호성("a|b","c" 와 "a","b|c")이 없다.
+- 기록 ID·소유자 ID: 1 이상의 정수만 받는다. 101과 "101"이 같은 AAD가 되지 않게 문자열은 거부한다.
 - 빈 값: 이 모듈은 빈 문자열과 None을 암호화하지 않는다(InvalidInput).
   "보호 필드 없음"은 앱이 NULL 같은 일관된 상태로 저장한다(A-D1, 신요찬).
 """
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import Mapping, Union
+from typing import Mapping
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -31,7 +32,7 @@ KEY_BYTES = 32
 NONCE_BYTES = 12
 TAG_BYTES = 16
 
-RecordId = Union[int, str]
+RecordId = int  # 기록 ID·소유자 ID는 정수 하나로 정함(12/03)
 
 
 class FieldCryptoError(Exception):
@@ -92,6 +93,12 @@ def _part(value: object, name: str) -> bytes:
     return len(data).to_bytes(4, "big") + data
 
 
+def _id_part(value: object, name: str) -> bytes:
+    if type(value) is not int or value < 1:
+        raise InvalidInput(f"{name}는 1 이상의 정수여야 함")
+    return _part(value, name)
+
+
 def build_aad(
     *,
     record_id: RecordId,
@@ -104,8 +111,8 @@ def build_aad(
         (
             _part(APP_NAME, "app"),
             _part(format_version, "format_version"),
-            _part(record_id, "record_id"),
-            _part(owner_id, "owner_id"),
+            _id_part(record_id, "record_id"),
+            _id_part(owner_id, "owner_id"),
             _part(field_name, "field_name"),
         )
     )

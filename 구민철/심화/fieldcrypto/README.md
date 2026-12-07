@@ -30,6 +30,7 @@ text = decrypt_field(EncryptedField(fv, kv, nonce, ct), keyring={"v1": key},
 ```
 
 - `record_id`는 암호화 전에 정해져 있어야 합니다(명세 2.3). 새 기록이면 같은 트랜잭션 안에서 기록을 먼저 만들고 보호 필드를 저장합니다.
+- `record_id`·`owner_id`는 1 이상의 정수만 받습니다(`record.pk`, `record.owner_id`). 문자열을 넘기면 `InvalidInput`입니다.
 - 빈 값과 `None`은 암호화하지 않습니다(`InvalidInput`). "보호 필드 없음"은 앱이 NULL로 저장합니다(A-D1).
 - 실패는 모두 `FieldCryptoError`의 하위 예외입니다. 메시지에 원문·키·암호문을 넣지 않으니, 앱은 예외 종류만 로그에 남기고 사용자에게는 일반 오류 화면을 보여 줍니다.
 

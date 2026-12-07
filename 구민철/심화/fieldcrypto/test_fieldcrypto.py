@@ -198,8 +198,8 @@ class AADSerialization(unittest.TestCase):
         self.assertEqual(self.aad(101, 7), self.aad(101, 7))
 
     def test_no_separator_ambiguity(self):
-        self.assertNotEqual(self.aad("1|2", "3"), self.aad("1", "2|3"))
-        self.assertNotEqual(self.aad("12", "3"), self.aad("1", "23"))
+        self.assertNotEqual(self.aad(12, 3), self.aad(1, 23))
+        self.assertNotEqual(self.aad(1, 23, f="x"), self.aad (1, 2, f="3x"))
 
     def test_each_part_matters(self):
         base = self.aad(101, 7)
@@ -208,12 +208,24 @@ class AADSerialization(unittest.TestCase):
         self.assertNotEqual(base, self.aad(101, 7, f="x"))
         self.assertNotEqual(base, self.aad(101, 7, v=2))
 
-    def test_uuid_string_ids(self):
-        rid = "3f2b8c1e-0000-4000-8000-000000000001"
-        self.assertEqual(self.aad(rid, 7), self.aad(rid, 7))
+    def test_string_ids_rejected(self):
+        for rid in ("101", "3f2b8c1e-0000-4000-8000-000000000001"):
+            with self.subTest(rid=rid), self.assertRaises(fc.InvalidInput):
+                self.aad(rid, 7)
+
+    def test_int_str_mixed(self):
+        # 101과 "101"은 예전 방식이면 같은 AAD가 됨 -> 문자열은 거부해 한 가지 표현만 남긴다
+        with self.assertRaises(fc.InvalidInput):
+            self.aad(101, "7")
+        with self.assertRaises(fc.InvalidInput):
+            self.aad("101", 7)
+        stored, key = make()
+        with self.assertRaises(fc.InvalidInput):
+            open_(stored, {"v1": key}, record_id="101")
+    
 
     def test_bad_parts_rejected(self):
-        for bad in ("", None, True, 1.5):
+        for bad in ("", None, True, 1.5, "42", 0, -1):
             with self.subTest(bad=bad), self.assertRaises(fc.InvalidInput):
                 self.aad(bad, 7)
 

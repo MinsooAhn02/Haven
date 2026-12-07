@@ -3,7 +3,7 @@
 - 작성: 이민성 / 상태: 초안 (12/07)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
 - 관련 시험: TLS-01, TLS-03, TLS-07, TLS-08
-- 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법), 권혁민(유효기간 확인, CA 지문·CSR 공개키 해시 대조, serverAuth·CA:FALSE 확인)
+- 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법, 새 deploy.sh 선배포, TLS PR migration 없음), 권혁민(유효기간 확인, CA 지문·CSR 공개키 해시 대조, serverAuth·CA:FALSE 확인)
 - 명령은 아직 서버에서 실행하지 않았다. 12/09~10에 실행한 뒤 결과로 고친다.
 - 0장 값은 12/07 오후 신요찬 님과 정했다.
 - 실제 IP, 인스턴스 ID, 인증서 일련번호는 이 문서와 기록에 적지 않는다. 명령의 `<...>`는 자리표시다.
@@ -125,12 +125,31 @@
     - `REPO_URL`, `APP_SUBDIR`를 기본값이 아닌 값으로 쓰고 있었다면 그것도 넘긴다. 안 넘기면 **멈추지 않고 기본값으로 덮어쓴다.**
     - `web-setup.sh`는 nginx·systemd 설정도 다시 쓴다. 끝난 뒤 앱 화면이 정상인지 확인한다.
     - 10번(hosts)이 먼저 되어 있어야 한다. 이름을 못 찾으면 다음 배포가 migrate에서 멈춘다.
-12. `deploy.sh`가 `haven.env`에 두 줄을 쓰도록 반영되어 있는지 확인한다: `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`.
-    - 환경값 이름은 신요찬 님 코드 PR(앱계약 1.2)의 이름과 같아야 한다.
-13. web-1에서 실행할 `deploy.sh`가 12번 두 줄이 들어간 새 버전인지 확인한다. 신요찬 님 TLS 코드 PR을 main에 병합하고, 병합된 commit으로 `deploy.sh`를 실행한다.
+12. **새 `deploy.sh`를 TLS 코드보다 먼저 web-1에 배포한다.**
+    - 서버 배포는 `bash /srv/haven/current/안민수/server/deploy.sh <commit>`이라, **지금 배포된 release(current) 안의 `deploy.sh`**가 실행된다. main에 병합만 하고 web-1에 배포하지 않으면 옛 `deploy.sh`가 돈다.
+    - 옛 `deploy.sh`로 TLS 코드를 배포하면 `haven.env`에 두 줄이 없어 TLS 코드가 시작을 거부하고 migrate에서 멈춘다. current가 그대로라 같은 commit으로 다시 실행해도 같은 실패가 난다.
+    - 순서:
+      1. 12/10 스크립트 PR(`haven.env`에 `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt` 두 줄)을 TLS 코드 PR보다 **먼저** main에 병합한다. 환경값 이름은 신요찬 님 코드 PR(앱계약 1.2)의 이름과 같아야 한다.
+      2. 그 commit으로 평소처럼 **두 번** 배포한다. 첫 실행(옛 `deploy.sh`)이 새 release로 전환하고, 두 번째 실행부터 새 `deploy.sh`가 돈다.
+         ```
+         sudo bash /srv/haven/current/안민수/server/deploy.sh <스크립트 PR 병합 commit SHA>
+         sudo bash /srv/haven/current/안민수/server/deploy.sh <스크립트 PR 병합 commit SHA>
+         ```
+      3. current의 `deploy.sh`가 새 버전인지, `haven.env`에 두 줄이 들어갔는지 확인한다 (값만 보고 비밀값 줄은 출력하지 않는다).
+         ```
+         sudo grep -c 'DB_SSL' /srv/haven/current/안민수/server/deploy.sh
+         sudo grep -E '^DB_SSL(MODE|ROOTCERT)=' /etc/haven/haven.env
+         ```
+    - 이때 앱은 아직 TLS 전 코드라 `DB_SSL*` 두 줄을 무시하고, 2-3 전이라 평문 규칙도 남아 있어 지금처럼 동작한다.
+    - 새 `deploy.sh`가 CA 파일이 있는지 검사한다면 9번(CA 배치)을 이 전에 끝내 둔다.
+13. 신요찬 님 TLS 코드 PR을 main에 병합하고, 병합된 commit으로 배포한다. 12번을 마쳤으므로 첫 실행부터 두 줄이 들어간다.
     ```
-    sudo bash deploy.sh <병합된 40자리 commit SHA>
+    sudo bash /srv/haven/current/안민수/server/deploy.sh <TLS 코드 PR 병합 commit SHA>
     ```
+    - 이미 옛 `deploy.sh`로 한 번 실패했다면, 그 release 폴더가 풀려 있으므로 새 `deploy.sh`를 직접 실행한다.
+      ```
+      sudo bash /srv/haven/releases/<TLS commit>/안민수/server/deploy.sh <TLS commit>
+      ```
 14. **TLS-01**: 앱 설정 그대로 암호화 접속이 되는지 확인한다. web-1에는 psql이 없으므로 앱 가상환경으로 확인한다. `haven.env`가 root:haven 640이라 `sudo -i`로 root가 된 뒤 실행한다. 앱 폴더는 `site.conf`의 `APP_SUBDIR`과 같아야 한다.
     ```
     cd /srv/haven/current/신요찬/app && set -a && source /etc/haven/haven.env && set +a && \
@@ -191,7 +210,7 @@
 - **2-1에서 문제**: 5번 백업으로 `postgresql.auto.conf`(와 postgresql.conf) 복구, 또는 `ALTER SYSTEM RESET`으로 SSL 값 되돌리기 → reload(안 되면 재시작) → 앱 접속 확인.
 - **2-2에서 문제**: 환경값만 예전으로 돌리면 TLS 코드가 시작을 거부한다(TLS-08). **코드와 환경값을 함께** 되돌린다.
   - TLS 코드가 들어가기 전 commit으로 `deploy.sh`를 다시 실행한다. `haven.env`도 이때 다시 쓰인다.
-  - `deploy.sh`는 DB migration을 되돌리지 않는다. 이전 commit으로 안전하게 되돌리려면 TLS 코드 PR에 migration이 없어야 한다 (신요찬 님 확인).
+  - `deploy.sh`는 DB migration을 되돌리지 않는다. TLS 코드 PR에는 migration이 없다(신요찬 님 12/07 확인: `config/db_tls.py`, `config/settings.py`, 시험 파일만 변경). 되돌릴 commit과 TLS 병합 commit 사이에 migration이 있는 PR이 끼지 않아야 한다. 보호 메모 코드 PR(migration 0003)은 12/10 전에 병합하지 않는다.
   - `deploy.sh` 자동 되돌리기(health check 실패 시)는 release만 되돌리고 `haven.env`는 새 값으로 남는다. 자동 되돌리기가 일어났으면 이전 commit으로 `deploy.sh`를 한 번 더 실행해 둘을 맞춘다.
   - hosts나 이름 문제라면 `web-setup.sh`를 이전 `DB_HOST`로 다시 실행한다. 실제 IP는 문서에 적지 않는다.
 - 마지막으로 원인과 되돌린 시각을 운영기록에 남긴다.
@@ -212,7 +231,8 @@
 | 재시작 때 인증서 오류 | DB가 켜지지 않음 | 4장 되돌리기를 바로 진행 |
 | TLS 코드가 2-2보다 먼저 main에 병합됨 | 모든 배포가 migrate에서 멈춤 (사이트는 이전 release 유지) | 2-2를 바로 진행하거나, 병합을 되돌리는 PR을 올린다 |
 | 서버 SSL 전에 TLS 코드·환경값 배포 | 접속 검증 실패, migrate에서 멈춤 (nothing switched) | 2-1부터 다시. `haven.env`는 이미 새 값이므로 이전 commit으로 `deploy.sh`를 다시 실행해 맞춘다 |
-| 환경값이 없거나 `verify-full`이 아님 | 앱이 시작을 거부 (TLS-08) | `deploy.sh`의 `haven.env` 두 줄 확인 후 다시 배포 |
+| 환경값이 없거나 `verify-full`이 아님 | 앱이 시작을 거부 (TLS-08) | current의 `deploy.sh`가 새 버전인지 먼저 확인(12번). 옛 버전이면 같은 commit으로 다시 배포해도 풀리지 않으므로 12번 순서대로 하거나, 풀려 있는 release의 새 `deploy.sh`를 직접 실행한다 |
+| 옛 `deploy.sh`로 TLS 코드 배포 | migrate에서 멈춤. 같은 commit으로 다시 실행해도 같은 실패 | 13번의 release 폴더 안 `deploy.sh` 직접 실행, 또는 12번부터 다시 |
 | `web-setup.sh` 재실행 때 기존 값 누락 | keep_or_die로 멈춤 (아무것도 안 바뀜) | 기존 `CSRF_TRUSTED_ORIGINS`, `MAIL_FROM`을 같이 넘겨 다시 실행 |
 | `web-setup.sh` 재실행 때 `REPO_URL`·`APP_SUBDIR` 누락 | 멈추지 않고 기본값으로 덮어씀 | 11번에서 지금 `site.conf` 값을 확인하고 그대로 넘긴다 |
 | SSL 설정 백업 누락 (`postgresql.auto.conf`) | 2-1을 되돌릴 수 없음 | 5번에서 세 파일 백업. 없으면 `ALTER SYSTEM RESET`으로 되돌린다 |

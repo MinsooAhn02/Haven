@@ -3,18 +3,18 @@
 - 작성: 이민성 / 상태: 초안 (12/07)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
 - 관련 시험: TLS-01, TLS-03, TLS-07, TLS-08
-- `<미확정>` 칸은 12/07 오후 신요찬 님과 정한 뒤 채운다.
+- 0장 값은 12/07 오후 신요찬 님과 정했다.
 - 실제 IP, 인스턴스 ID, 인증서 일련번호는 이 문서와 기록에 적지 않는다. 명령의 `<...>`는 자리표시다.
 
 ## 0. 정해야 할 값
 
-| 항목 | 값 | 정할 사람 |
+| 항목 | 값 | 정한 사람 |
 |---|---|---|
-| db-1 서버 인증서·키 위치 | `<미확정>` | 이민성 + 신요찬 |
-| db-1 루트 CA 위치 | `<미확정>` | 이민성 + 신요찬 |
-| web-1 루트 CA 위치 | `<미확정>` | 이민성 + 신요찬 |
-| 앱 환경값 이름 (CA 위치, 검증 방식) | `<미확정>` | 신요찬 |
-| 3주차 클라이언트 인증서·키 위치 | `<미확정>` | 이민성 + 신요찬 |
+| db-1 서버 인증서·키 위치 | `/etc/postgresql/tls/server.crt`, `/etc/postgresql/tls/server.key` (postgres:postgres, 600) | 이민성 + 신요찬 |
+| db-1 루트 CA 위치 | `/etc/postgresql/tls/haven-ca.crt` (3주차 `ssl_ca_file`용) | 이민성 + 신요찬 |
+| web-1 루트 CA 위치 | `/etc/haven/tls/haven-ca.crt` (644) | 이민성 + 신요찬 |
+| 앱 환경값 | `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt` | 신요찬 |
+| 3주차 클라이언트 인증서·키 | `/etc/haven/tls/web1-client.crt`, `/etc/haven/tls/web1-client.key` (키는 앱 실행 사용자 haven 소유, 600), 앱 환경값 `DB_SSLCERT`, `DB_SSLKEY` | 이민성 + 신요찬 |
 | DB 이름 | `<DB이름>` | 기존 설정 확인 |
 
 ## 1. 준비 (12/08~09)
@@ -38,7 +38,7 @@
 4. **받은 인증서 점검** (적용 전, 하나라도 틀리면 적용하지 않는다)
    ```
    openssl x509 -in server.crt -noout -subject -enddate -ext subjectAltName
-   openssl verify -CAfile root.crt server.crt
+   openssl verify -CAfile haven-ca.crt server.crt
    ```
    - 이름(CN)과 SAN이 `db.haven.internal`인지
    - 만료일이 발급일로부터 90일인지
@@ -58,10 +58,12 @@
 
 손으로 설정 파일을 고치지 않고 db-setup.sh에 반영해서 적용한다.
 
-6. 서버 인증서·키·루트 CA를 `<미확정>` 위치에 둔다. 키는 postgres 소유, 600.
+6. 서버 인증서·키·루트 CA를 `/etc/postgresql/tls/`에 둔다. 키는 postgres 소유, 600.
+   web-1에는 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 둔다 (deploy.sh).
 7. postgresql.conf 설정
    - `ssl = on`
-   - `ssl_cert_file`, `ssl_key_file` = `<미확정>`
+   - `ssl_cert_file = '/etc/postgresql/tls/server.crt'`
+   - `ssl_key_file = '/etc/postgresql/tls/server.key'`
    - `ssl_min_protocol_version = 'TLSv1.2'`
 8. pg_hba.conf
    - web-1 IP의 haven_app, haven_owner 줄을 `hostssl`로 바꾼다.
@@ -78,7 +80,7 @@
 
 10. **TLS-01**: web-1에서 `verify-full`로 접속되고 암호화되는지
     ```
-    psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=verify-full sslrootcert=<web-1 루트 CA 위치>" \
+    psql "host=db.haven.internal dbname=<DB이름> user=haven_app sslmode=verify-full sslrootcert=/etc/haven/tls/haven-ca.crt" \
       -c "SELECT ssl, version FROM pg_stat_ssl WHERE pid = pg_backend_pid();"
     ```
     기대: `ssl = t`, `version`이 TLSv1.2 이상.
@@ -116,5 +118,5 @@
 
 - 서버 키, CA 개인키는 서버·혁민 님 PC 밖으로, Git과 메신저로 보내지 않는다.
 - 보안 그룹 22번 포트는 열지 않는다. 접속은 기존 방식(SSM)으로 한다.
-- 서버는 평일 09~21시에만 켠다. 시간 밖 작업은 안민수 님 허락 뒤 `ALLOW_OFFHOURS=1 bash morning.sh`, 끝나면 `night.sh`.
+- 서버는 평일 09~21시에만 켠다. 시간 밖 작업은 조장(이민성) 허락 뒤 `ALLOW_OFFHOURS=1 bash morning.sh`, 끝나면 `night.sh`.
 - 실제로 돌려 본 것만 완료로 적는다.

@@ -223,7 +223,6 @@ class AADSerialization(unittest.TestCase):
         with self.assertRaises(fc.InvalidInput):
             open_(stored, {"v1": key}, record_id="101")
     
-
     def test_bad_parts_rejected(self):
         for bad in ("", None, True, 1.5, "42", 0, -1):
             with self.subTest(bad=bad), self.assertRaises(fc.InvalidInput):
@@ -233,6 +232,73 @@ class AADSerialization(unittest.TestCase):
         expected = b"".join(len(p).to_bytes(4, "big") + p for p in
                             (b"haven", b"1", b"101", b"7", FIELD.encode()))
         self.assertEqual(self.aad(101, 7), expected)
+
+
+class Rekey(unittest.TestCase):
+    """키 교체용 재암호화 함수 (명세 5장). DB 갱신은 앱 쪽이라 여기서는 함수만 본다."""
+
+    def setUp(self):
+        self.old_key, self.new_key = fc.generate_key(), fc.generate_key()
+        self.stored, _ = make(key=self.old_key, version="v1")
+        self.keyring = {"v1": self.old_key}
+
+    def rekey(self, stored=None, keyring=None, record_id=101, **kw):
+        args = dict(new_key=self.new_key, new_key_version="v2")
+        args.update(kw)
+        return fc.reencrypt_field(
+            stored or self.stored, keyring=self.keyring if keyring is None else keyring,
+            record_id=record_id, owner_id=7, field_name=FIELD, **args,
+        )
+
+    def test_old_to_new_keeps_plaintext(self):
+        new = self.rekey()
+        self.assertEqual(new.key_version, "v2")
+        self.assertNotEqual(new.nonce, self.stored.nonce)
+        self.assertEqual(open_(new, {"v2": self.new_key}), SECRET)
+
+    def test_new_bundle_not_readable_with_old_key_only(self):
+        new = self.rekey()
+        with self.assertRaises(fc.UnknownKeyVersion):
+            open_(new, {"v1": self.old_key})
+        with self.assertRaises(fc.DecryptionFailed):
+            open_(new, {"v2": self.old_key})
+
+    def test_old_key_missing(self):
+        with self.assertRaises(fc.UnknownKeyVersion):
+            self.rekey(keyring={})
+
+    def test_tampered_old_bundle(self):
+        bad = dataclasses.replace(self.stored, ciphertext=b"\x00" + self.stored.ciphertext[1:])
+        with self.assertRaises(fc.DecryptionFailed):
+            self.rekey(stored=bad)
+
+    def test_cannot_move_to_other_record(self):
+        with self.assertRaises(fc.DecryptionFailed):
+            self.rekey(record_id=102)
+
+    def test_already_new_version_rejected(self):
+        with self.assertRaises(fc.InvalidInput):
+            self.rekey(new_key_version="v1")
+
+    def test_bad_new_key(self):
+        for bad in (b"short", "x" * 32, None):
+            with self.subTest(bad=bad), self.assertRaises(fc.InvalidKey):
+                self.rekey(new_key=bad)
+
+    def test_needs_rekey(self):
+        self.assertTrue(fc.needs_rekey(self.stored, active_key_version="v2"))
+        self.assertFalse(fc.needs_rekey(self.stored, active_key_version="v1"))
+
+    def test_original_bundle_unchanged(self):
+        before = dataclasses.astuple(self.stored)
+        self.rekey()
+        self.assertEqual(dataclasses.astuple(self.stored), before)
+        self.assertEqual(open_(self.stored, self.keyring), SECRET)
+
+    def test_no_nonce_or_plaintext_in_interface(self):
+        params = inspect.signature(fc.reencrypt_field).parameters
+        self.assertNotIn("nonce", params)
+        self.assertIsInstance(self.rekey(), fc.EncryptedField)
 
 
 if __name__ == "__main__":

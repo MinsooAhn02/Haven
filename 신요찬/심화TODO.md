@@ -88,11 +88,12 @@
   - 기록 ID·소유자 ID는 Django 기본 키 정수를 그대로 넘긴다(#300의 "1 이상 정수"와 맞음).
   - 빈 값·공백만 있는 값은 암호화하지 않고 4개 열을 모두 NULL로 둔다.
   - 새 글은 같은 트랜잭션 안에서 글을 먼저 저장해 ID를 받은 뒤 암호화해 같은 행에 저장한다. 수정은 ID가 이미 있어 암호화 뒤 UPDATE 한 번이다.
-  - 앱은 `encrypt_field`·`decrypt_field`를 부르고, 복호화 때는 행에 적힌 키 버전의 키 하나만 넘긴다. 함수의 실패는 앱 실패 범주([앱계약 10.3](앱계약.md#10-심화-보호-메모-1-1))로 묶는다: `DecryptionFailed` → `note_auth_failed`, `UnsupportedFormat`·`MalformedCiphertext`·`InvalidInput` → `note_format_unknown`, `InvalidKey` → `note_key_unavailable`, `UnknownKeyVersion` → `note_key_unknown`.
+  - 앱은 `encrypt_field`·`decrypt_field`를 부르고, 복호화 때는 행에 적힌 키 버전의 키 하나만 넘긴다. 함수의 실패는 앱 실패 범주([앱계약 10.3](앱계약.md#10-심화-보호-메모-1-1))로 묶는다: `DecryptionFailed` → `note_auth_failed`, `UnsupportedFormat`·`MalformedCiphertext` → `note_format_unknown`, `InvalidKey` → `note_key_unavailable`, `UnknownKeyVersion` → `note_key_unknown`. `InvalidInput`은 복호화 때(저장된 키 버전이 비어 있는 등 행 값이 이상할 때) `note_format_unknown`으로 묶고, 암호화 때는 앱이 빈 값·문자열 ID를 넘기지 않으므로 생기면 앱 결함으로 보고 범주 없이 일반 500 오류로 둔다.
   - 앱 의존성 파일(`안민수/앱통합_초안/requirements.txt`)에 `cryptography==50.0.2`를 넣었다(앱계약 8장 E7).
 - 왜:
-  - 앱 쪽 사전 시험(AI 도구, 12/03)에서 앱 임시 함수와 AAD가 바이트까지 같았고, 구민철 함수를 앱에 끼워 앱 시험이 모두 통과했다. 12/07 main의 구민철 시험 33건 통과를 다시 확인했다(AI 도구).
+  - 앱 쪽 사전 시험(Claude, 클라우드 시험 환경, 12/03)에서 앱 임시 함수와 AAD가 바이트까지 같았고, 구민철 함수를 앱에 끼워 앱 시험이 모두 통과했다. 12/07 main의 구민철 시험 33건 통과를 다시 확인했다(Claude, 클라우드 시험 환경).
   - 버전 선택 이유와 올릴 조건은 구민철 결정 기록과 [심화 결정표](../docs/심화_결정표.md) A-D2를 따른다(12/07 조장 확인: 50.0.2 알려진 취약점 없음).
+- 확인: 구민철과 12/03 알고리즘(AES-256-GCM)·버전(50.0.2) 확정, 12/07 입력·출력 확인(#297 댓글).
 
 ### A-D3 키 공급 (보람과) · 12/08까지
 

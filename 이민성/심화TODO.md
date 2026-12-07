@@ -90,7 +90,7 @@
     - db-1 루트 CA: `/etc/postgresql/tls/haven-ca.crt` (3주 `ssl_ca_file`용)
     - web-1 루트 CA: `/etc/haven/tls/haven-ca.crt` (644, 배포 스크립트가 둔다)
     - 3주 web-1 클라이언트 인증서·키: `/etc/haven/tls/web1-client.crt`, `web1-client.key` (키는 앱 실행 사용자 haven 소유, 600)
-- 남은 것: 만료 알림(기타 결정 "만료 알림 실행", 권혁민 담당)은 권혁민 PR로 확정한다. 12/07 권혁민이 공유한 안: 남은 기간 14일 이하이면 만료 임박으로 알림, web-1에서 systemd timer로 한국 시각 10:00 하루 1번, `Persistent=true`로 놓친 실행은 켜진 뒤 한 번. 확정 전에 맞출 것: 평일·매일 중 하나, timer에 `Asia/Seoul` 명시(EC2 기본 시각은 UTC).
+  - 만료 알림(권혁민 결정, 기타 결정 "만료 알림 실행", 12/07): 남은 기간이 14일 이하이면 만료 임박으로 알린다. web-1에서 평일(월~금) 한국 시각 10:00에 1번 실행한다. systemd timer `OnCalendar=Mon..Fri 10:00 Asia/Seoul`, `Persistent=true`(꺼져 있어 놓친 실행은 켜진 뒤 한 번)이며 서버 시간대(UTC)는 바꾸지 않는다. 적용 뒤 `systemctl list-timers`로 다음 실행이 한국 10:00인지 확인한다. 세부는 `권혁민/심화TODO.md`.
 - 종료: 1/11 이후 CA 개인키 삭제(A-D7).
 - 12/07 권혁민·이민성 결정
 

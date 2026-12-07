@@ -3,7 +3,7 @@
 - 작성: 이민성 / 상태: 초안 (12/07)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
 - 관련 시험: TLS-01, TLS-03, TLS-07, TLS-08
-- 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법), 권혁민(유효기간 확인)
+- 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법), 권혁민(유효기간 확인, CA 지문·CSR 공개키 해시 대조, serverAuth·CA:FALSE 확인)
 - 명령은 아직 서버에서 실행하지 않았다. 12/09~10에 실행한 뒤 결과로 고친다.
 - 0장 값은 12/07 오후 신요찬 님과 정했다.
 - 실제 IP, 인스턴스 ID, 인증서 일련번호는 이 문서와 기록에 적지 않는다. 명령의 `<...>`는 자리표시다.
@@ -41,17 +41,22 @@
 3. **CSR만 권혁민 님께 전달** (CSR은 공개 정보라 전달해도 된다. 키는 보내지 않는다)
    ```
    sudo cat /etc/postgresql/tls/server.csr
+   sudo openssl req -in /etc/postgresql/tls/server.csr -noout -pubkey | sha256sum
    ```
+   - CSR과 함께 공개키 해시(두 번째 명령 결과)를 보낸다. 권혁민 님이 서명 전에 받은 CSR이 깨지거나 바뀌지 않았는지 대조한다.
    - 서명할 때 SAN `DNS:db.haven.internal`이 인증서에 들어가는지 확인 요청.
      (CSR에 SAN이 있어도 서명 설정에 따라 빠질 수 있다.)
 4. **받은 인증서 점검** (적용 전, 하나라도 틀리면 적용하지 않는다)
    - 받은 `server.crt`와 `haven-ca.crt`(공개 파일)를 postgres 소유, 644로 둔다. (폴더가 postgres 전용이라 `cd`로 들어갈 수 없으므로 전체 경로를 쓴다.)
    ```
    sudo install -o postgres -g postgres -m 644 server.crt haven-ca.crt /etc/postgresql/tls/
-   sudo openssl x509 -in /etc/postgresql/tls/server.crt -noout -subject -dates -ext subjectAltName
+   sudo openssl x509 -in /etc/postgresql/tls/haven-ca.crt -noout -fingerprint -sha256
+   sudo openssl x509 -in /etc/postgresql/tls/server.crt -noout -subject -dates -ext subjectAltName,basicConstraints,extendedKeyUsage
    sudo openssl verify -CAfile /etc/postgresql/tls/haven-ca.crt /etc/postgresql/tls/server.crt
    ```
+   - **CA 지문을 먼저 대조한다.** 권혁민 님이 따로 보내 준 SHA-256 지문과 첫 번째 명령 결과가 같아야 한다. CA 파일이 바뀌면 `verify`는 가짜 인증서도 `OK`로 내므로, 지문이 다르면 아래 확인을 하지 않고 멈춘다.
    - 이름(CN)과 SAN이 `db.haven.internal`인지
+   - `CA:FALSE`이고 용도(extendedKeyUsage)에 `TLS Web Server Authentication`(serverAuth)이 있는지 (권혁민 님이 서명 때 넣는다)
    - 발급일(notBefore)과 만료일(notAfter)이 90일 차이인지
    - `verify` 결과가 `OK`인지
    - 인증서와 키가 짝인지 (두 값이 같아야 한다)
@@ -104,7 +109,10 @@
 
 ### 2-2. web-1 TLS 코드·환경값 배포
 
-9. web-1에 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 둔다.
+9. web-1에 루트 CA를 `/etc/haven/tls/haven-ca.crt`(644)로 두고, 지문이 권혁민 님이 보내 준 값과 같은지 확인한다.
+    ```
+    openssl x509 -in /etc/haven/tls/haven-ca.crt -noout -fingerprint -sha256
+    ```
 10. web-1 hosts에 `db.haven.internal`을 스크립트로 넣고(손으로 고치지 않음, 2장 머리 "스크립트 수정 필요" 참고) 확인한다.
     ```
     getent hosts db.haven.internal
@@ -158,7 +166,7 @@
         print('PASS' if 'no encryption' in str(e) else 'CHECK: 다른 이유로 실패')
     "
     ```
-    기대: `PASS` (pg_hba에 평문 규칙이 없어 거부).
+    기대: `PASS`. 평문 접속은 pg_hba 맨 아래 `host ... reject` 줄에 걸려 `pg_hba.conf rejects connection ... no encryption`으로 거부된다(오류 문장은 출력하지 않고 `no encryption` 포함 여부로만 판정).
 19. **이름 확인**: IP로 `verify-full` 접속하면 이름 불일치로 실패하는지 (SAN이 이름만 갖고 있으므로). IP는 명령에 적지 않고 hosts에서 읽는다.
     ```
     runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "
@@ -197,6 +205,8 @@
 | SAN이 다르거나 없음 | 이름 불일치로 접속 실패 | 권혁민 님께 재서명 요청 |
 | web-1에 `db.haven.internal`이 없음 | 이름을 찾지 못해 migrate에서 멈춤 | `getent hosts db.haven.internal`로 확인, hosts 항목 점검 |
 | web-1 루트 CA 파일이 다름 | 인증서 검증 실패 | web-1 CA 파일이 권혁민 님 루트 CA인지 확인 |
+| CA 지문이 권혁민 님 값과 다름 | 가짜 CA일 수 있음 (`verify`는 OK로 나올 수 있다) | 적용하지 않고 멈춘다. 권혁민 님께 CA 파일을 다시 받는다 |
+| CSR 공개키 해시가 권혁민 님 쪽 값과 다름 | 전달 중 CSR이 깨지거나 바뀜 | CSR을 다시 보낸다. 키는 다시 만들지 않는다 |
 | 인증서 만료 | 검증 실패 | 새 인증서 받아 교체 후 reload |
 | reload 중 인증서 파일 오류 | 새 SSL 설정이 들어가지 않음 | PostgreSQL은 reload 오류 시 예전 SSL 설정을 유지한다. 로그 확인 뒤 고쳐서 다시 reload |
 | 재시작 때 인증서 오류 | DB가 켜지지 않음 | 4장 되돌리기를 바로 진행 |

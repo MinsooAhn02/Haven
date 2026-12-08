@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.db import IntegrityError, connection, transaction
+from django.shortcuts import resolve_url
 from django.test import Client, TestCase, TransactionTestCase
 
 from config.middleware import POST_BODY_LIMIT
@@ -187,6 +188,44 @@ class Enc03NotOwnerTests(NoteBase):
         self.client.force_login(self.op)
         for page in ("/admin/accounts/", "/admin/account-events/"):
             self._no_leak(self.client.get(page))
+
+    def test_enc03_exact_status_per_actor_and_request(self):
+        """INT-02 앱 측 기준(12/08 김보람과): 행위자·요청마다 정확한 응답 코드를 고정한다."""
+        path = f"/posts/{self.post.pk}/"
+        change = {"title": "바꿈", "body": "바꿈", "protected_note": "바꾼 메모"}
+        share = PostShare.objects.get(post=self.post)
+        requests = {
+            "detail": lambda: self.client.get(path),
+            "edit": lambda: self.client.get(path + "edit/"),
+            "edit POST": lambda: self.send(path + "edit/", change),
+            "shares": lambda: self.client.get(path + "shares/"),
+            "shares POST": lambda: self.send(path + "shares/", {"username": "member_c"}),
+            "revoke POST": lambda: self.send(path + f"shares/{share.pk}/revoke/", {}),
+            "delete": lambda: self.client.get(path + "delete/"),
+            "delete POST": lambda: self.send(path + "delete/", {}),
+        }
+        expected = {
+            "share": {**dict.fromkeys(requests, 404), "detail": 200},
+            "other": dict.fromkeys(requests, 404),
+            "operator": dict.fromkeys(requests, 404),
+            "anonymous": dict.fromkeys(requests, 302),
+        }
+        actors = {"share": self.b, "other": self.c, "operator": self.op, "anonymous": None}
+        for actor_name, actor in actors.items():
+            self.client.logout()
+            if actor is not None:
+                self.client.force_login(actor)
+            for name, request in requests.items():
+                with self.subTest(actor=actor_name, request=name):
+                    res = request()
+                    self.assertEqual(res.status_code, expected[actor_name][name])
+                    if actor is None:
+                        self.assertTrue(res["Location"].startswith(resolve_url(settings.LOGIN_URL)), res["Location"])
+                    self._no_leak(res)
+        # 글이 지워지지 않았고 공유 관계도 그대로다(데이터 미변경은 tearDown에서도 확인).
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.status, Post.Status.ACTIVE)
+        self.assertEqual(list(PostShare.objects.filter(post=self.post).values_list("recipient_id", flat=True)), [self.b.pk])
 
     def tearDown(self):
         self.assertEqual(self.keys.calls, [], "소유자가 아닌데 키를 읽음")

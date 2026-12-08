@@ -66,7 +66,8 @@
 
 - [ ] mTLS: web-1에 클라이언트 인증서 2개(CN `haven_app`·`haven_owner`) 배포, pg_hba web-1 두 줄에 `clientcert=verify-full` (A-D6 12/08 변경)
   - [x] 로컬 PostgreSQL 16 사전 시험 (12/08): 기존 방식(인증서 1개 이름 매핑)은 설정 오류로 DB가 켜지지 않음 → A-D6을 ①(비밀번호 + 사용자별 인증서 2개)로 변경. 아래 결정 기록 참고
-  - [ ] 12/18까지 신요찬(앱계약 1.2 사용자별 인증서)과 환경값 맞추기. 권혁민은 12/08 #330에서 ①·발급 방식·파일 경로·만료 알림 대상 동의
+  - [x] 권혁민·신요찬과 방식·파일 경로·환경값 맞추기 (12/08 #330, 둘 다 승인)
+  - [ ] `deploy.sh` 3주 수정: `haven.env`에는 `haven_app` 인증서 한 쌍(`DB_SSLCERT`·`DB_SSLKEY`)을 쓰고, `manage()`가 계정별로 `DB_USER`·`DB_PASSWORD`를 덮어쓰듯 `DB_SSLCERT`·`DB_SSLKEY`도 그 계정의 한 쌍으로 덮어쓴다(migrate는 owner, 그 뒤 확인은 app). 새 환경값 이름은 만들지 않는다(신요찬 #330). 빠뜨리면 owner에 app 인증서로 붙어 CN 불일치로 거부되고 migrate에서 멈춘다(nothing switched). 두 쌍 파일이 없거나 키가 600이 아니면 바꾸기 전에 멈추는 검사와 시험도 함께
 - [ ] 도전 과업 반영 배포
 - [ ] 만료 알림을 web-1에서 실행 (DB 역할에는 메일 발송 권한이 없음)
 - [ ] 기존 ALB·ACM HTTPS 증거 정리 (접속 화면, 인증서 유효성)
@@ -162,9 +163,9 @@
     - `verify-ca`는 인증서 이름(CN)을 보지 않아 TLS-05 주체 불일치를 시험할 수 없어 쓰지 않는다.
   - 바뀌는 일 (3주 전, 12/18까지 맞춘다):
     - 권혁민: 클라이언트 인증서 2개 발급(CN `haven_app`·`haven_owner`, 용도 clientAuth). 만료 알림 대상에 2개 추가. A-D5 결정 기록의 클라이언트 인증서 경로 문장 수정.
-    - 신요찬: 앱계약 1.2의 `DB_SSLCERT`·`DB_SSLKEY`를 사용자별로(평소 app, migrate는 owner).
+    - 신요찬: 앱 코드는 바꿀 것이 없다(#318이 `DB_SSLCERT`·`DB_SSLKEY` 둘 다 또는 둘 다 비움을 검사하고 그대로 넘김). 앱계약 1.2의 두 줄만 사용자별 두 쌍(평소 app, migrate는 `deploy.sh`가 owner로 덮어씀)으로 12/18까지 고친다(#330).
     - 이민성: `deploy.sh` migrate 단계에서 owner 인증서로 바꿔 넘기기, `web-setup.sh`·`db-setup.sh`의 3주 설정, 결정표 A-D6 갱신.
-    - 파일 경로: 기존 `web1-client.crt`·`web1-client.key` 한 쌍 대신 `/etc/haven/tls/haven_app.crt`·`haven_app.key`, `/etc/haven/tls/haven_owner.crt`·`haven_owner.key`(키는 haven 소유 600, 파일 이름 = CN = DB 사용자 이름). 권혁민 12/08 동의(#330), 신요찬 답 대기.
+    - 파일 경로: 기존 `web1-client.crt`·`web1-client.key` 한 쌍 대신 `/etc/haven/tls/haven_app.crt`·`haven_app.key`, `/etc/haven/tls/haven_owner.crt`·`haven_owner.key`(키는 haven 소유 600, 파일 이름 = CN = DB 사용자 이름). 권혁민·신요찬 12/08 동의(#330). 키 600은 libpq가 실행 사용자 소유 키가 600보다 넓으면 쓰지 않기 때문.
     - 권혁민 발급·점검(12/08 #330): 서버 인증서와 같은 방식(web-1에서 키·CSR 생성 → 공개키 해시 대조 → 서명), CN `haven_app`·`haven_owner`, clientAuth, CA:FALSE, 90일, SAN 없음. 만료 알림 대상은 CA·DB 서버 인증서·`haven_app`·`haven_owner` 4개(클라이언트는 .crt만 읽음).
     - owner 키도 haven 소유여야 한다(`deploy.sh`의 migrate가 `runuser -u haven`으로 돈다). 그래서 owner 보호는 owner 비밀번호가 평소 `haven.env`에 없다는 점에 달려 있다(위 "왜"의 남은 위험과 같음).
   - 되돌릴 조건: 실서버 TLS-04·05에서 실패하고 3주 안에 고치지 못하면, mTLS(도전 과업)는 보류로 기록하고 서버 검증 TLS(필수)만 유지한다.

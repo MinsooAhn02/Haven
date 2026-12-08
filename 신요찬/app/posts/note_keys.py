@@ -14,7 +14,10 @@
   - 보호 메모를 처음 암호화·복호화할 때 그 버전 하나만 GetParameter(WithDecryption=True)로 읽는다.
     앱 시작 때 읽지 않고 GetParametersByPath는 쓰지 않는다.
   - 행의 버전이 VERSIONS에 없으면 AWS에 묻지 않고 UnknownKeyVersion(note_key_unknown).
-  - 읽은 키는 버전별로 이 프로세스 메모리에만 두고 프로세스가 끝날 때까지 쓴다. 실패는 기억하지 않는다.
+  - 읽은 키는 버전별로 이 프로세스 메모리에만 두고 프로세스가 끝날 때까지 쓴다.
+  - 키를 못 읽으면 그 버전은 30초 동안 AWS에 다시 묻지 않고 바로 KeyUnavailable이다. 30초가 지나면 다음 요청 때
+    다시 읽는다. AWS가 응답하지 않을 때 메모 요청마다 최대 약 10초씩 기다려 작업 프로세스(3개)가 모두 묶이는 것을
+    줄이려는 것이다(권한을 고친 뒤 회복이 최대 30초 늦어질 수 있음, 재시작은 필요 없음).
   - AWS 호출은 연결 2초·응답 3초, 최대 2번 시도. 자격 증명은 web-1 IAM 역할(장기 액세스 키 없음).
   - 못 읽으면 KeyUnavailable(note_key_unavailable). 원문 저장이나 빈 메모로 대신하지 않는다.
   - ACTIVE·VERSIONS가 둘 다 없으면 NotConfigured(항상 KeyUnavailable). 형식 오류는 posts.checks가
@@ -29,6 +32,7 @@ import logging
 import os
 import re
 import threading
+import time
 from dataclasses import dataclass
 
 from django.db import connection
@@ -49,6 +53,7 @@ KEY_TEXT_LEN = 44  # 32바이트의 표준 Base64(패딩 포함)
 CONNECT_TIMEOUT = 2
 READ_TIMEOUT = 3
 TOTAL_ATTEMPTS = 2
+RETRY_AFTER_SECONDS = 30  # 키를 못 읽은 뒤 다시 묻기까지 기다리는 시간
 
 
 class KeyUnavailable(Exception):
@@ -157,11 +162,13 @@ def decode_key(text):
 class SsmKeys:
     """A-D3 공급자. 버전 하나씩 처음 쓸 때 읽고 프로세스 메모리에 둔다."""
 
-    def __init__(self, config, client_factory=None):
+    def __init__(self, config, client_factory=None, clock=time.monotonic):
         self.config = config
         self._client_factory = client_factory or _ssm_client
+        self._clock = clock
         self._client = None
         self._cache = {}
+        self._retry_at = {}  # 버전 -> 이 시각 전에는 AWS에 다시 묻지 않음
         self._lock = threading.Lock()
 
     def __repr__(self):  # 키가 찍히지 않게 한다
@@ -176,12 +183,24 @@ class SsmKeys:
         cached = self._cache.get(version)
         if cached is not None:
             return cached
+        self._raise_if_waiting(version)
         with self._lock:
             cached = self._cache.get(version)
             if cached is None:
-                cached = self._fetch(version)
+                self._raise_if_waiting(version)
+                try:
+                    cached = self._fetch(version)
+                except KeyUnavailable:
+                    self._retry_at[version] = self._clock() + RETRY_AFTER_SECONDS
+                    raise
+                self._retry_at.pop(version, None)
                 self._cache[version] = cached
         return cached
+
+    def _raise_if_waiting(self, version):
+        retry_at = self._retry_at.get(version)
+        if retry_at is not None and self._clock() < retry_at:
+            raise KeyUnavailable("note key read failed recently; waiting before asking again")
 
     def _fetch(self, version):
         try:

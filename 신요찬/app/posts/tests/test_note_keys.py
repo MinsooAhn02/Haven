@@ -151,15 +151,44 @@ class SsmKeysTests(SimpleTestCase):
                     self.keys.key(version)
         self.assertEqual(self.ssm.calls, [])
 
-    def test_failures_are_not_cached(self):
+    def test_failure_waits_30_seconds_before_asking_again(self):
+        now = [1000.0]
+        keys = note_keys.SsmKeys(self.config, client_factory=lambda region: self.ssm, clock=lambda: now[0])
         self.ssm.fail = FakeClientError("AccessDeniedException")
         with self.assertLogs("haven.note_keys", "WARNING") as cm:
             with self.assertRaises(note_keys.KeyUnavailable):
-                self.keys.key("v1")
+                keys.key("v1")
         self.assertEqual(cm.output, ["WARNING:haven.note_keys:note key read failed: AccessDeniedException"])
-        self.ssm.fail = None  # 권한을 고친 뒤
-        self.assertEqual(self.keys.key("v1"), self.k1)
+        self.assertEqual(len(self.ssm.calls), 1)
+
+        self.ssm.fail = None  # 권한을 고친 뒤라도 30초 안에는 AWS에 묻지 않고 바로 실패한다
+        for seconds in (0, 10, 29.9):
+            now[0] = 1000.0 + seconds
+            with self.subTest(seconds=seconds):
+                with self.assertRaises(note_keys.KeyUnavailable):
+                    keys.key("v1")
+        self.assertEqual(len(self.ssm.calls), 1)
+
+        now[0] = 1030.0  # 30초가 지나면 다시 읽는다
+        self.assertEqual(keys.key("v1"), self.k1)
         self.assertEqual(len(self.ssm.calls), 2)
+        now[0] = 1031.0  # 성공한 뒤에는 기다림 없이 메모리의 키를 쓴다
+        self.assertEqual(keys.key("v1"), self.k1)
+        self.assertEqual(len(self.ssm.calls), 2)
+
+    def test_wait_is_per_version(self):
+        now = [0.0]
+        ssm = FakeSsm({"/haven/encryption/v2": b64(self.k2)})  # v1은 없음
+        keys = note_keys.SsmKeys(self.config, client_factory=lambda region: ssm, clock=lambda: now[0])
+        with self.assertLogs("haven.note_keys", "WARNING"):
+            with self.assertRaises(note_keys.KeyUnavailable):
+                keys.key("v1")
+        self.assertEqual(keys.key("v2"), self.k2)  # v1이 실패해도 v2는 바로 읽는다
+        with self.assertRaises(note_keys.UnknownKeyVersion):  # 허용 목록 밖은 기다림과 상관없이 키 버전 모름
+            keys.key("v3")
+
+    def test_default_wait_is_30_seconds(self):
+        self.assertEqual(note_keys.RETRY_AFTER_SECONDS, 30)
 
     def test_each_failure_kind_is_key_unavailable_and_logs_no_secret(self):
         failures = {

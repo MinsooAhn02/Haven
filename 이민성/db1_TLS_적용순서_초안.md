@@ -228,7 +228,25 @@
     기대: `PASS`. 끝나면 임시 CA 파일을 지운다.
 21. **TLS-02 만료**: db-1 서버 인증서를 권혁민 님이 발급한 **만료된 시험용 인증서**(같은 SAN)로 잠깐 바꿔 실패하는지 본다. 서비스가 잠깐 끊기므로 공지한 시각에 하고 바로 되돌린다(TLS-07과 같은 방식).
     1. 지금 인증서·키를 서버 안에 보관 → 만료 인증서로 교체 → reload
-    2. web-1에서 19번과 같은 방식으로 접속 시도. 판정 문구는 `certificate has expired`
+    2. web-1에서 두 가지로 확인한다(14번과 같은 방식으로 실행, IP는 출력하지 않는다). libpq 오류 문장에는 `certificate has expired`가 들어가지 않고 `certificate verify failed`만 나오므로(신요찬 #339 사전 시험), 접속 거부와 만료 이유를 따로 본다.
+       - 앱 접속 거부: 앱 설정 그대로 접속한다. 19번처럼 host를 IP로 바꾸면 이름 불일치와 섞여 원인을 가리기 어렵다.
+         ```
+         runuser -u haven -- /srv/haven/venv/bin/python manage.py shell -c "
+         import psycopg
+         from django.db import connection as c
+         p = c.get_connection_params()
+         try:
+             psycopg.connect(**p).close(); print('FAIL: 만료 인증서로 접속됨')
+         except psycopg.OperationalError as e:
+             print('PASS' if 'certificate verify failed' in str(e) else 'CHECK: 다른 이유로 실패')
+         "
+         ```
+         기대: `PASS`.
+       - 만료가 이유인지: openssl로 검증 결과 한 줄만 본다.
+         ```
+         openssl s_client -starttls postgres -connect db.haven.internal:5432 -CAfile /etc/haven/tls/haven-ca.crt -verify_hostname db.haven.internal </dev/null 2>/dev/null | grep "Verify return code"
+         ```
+         기대: `Verify return code: 10 (certificate has expired)`. 정상 인증서면 `0 (ok)`, 다른 CA면 `21`이다(신요찬 #339 사전 시험).
     3. 보관한 인증서·키 복구 → reload → 14번 TLS-01 확인
     - 만료 인증서는 운영 설정에 남기지 않는다(A-D5 "실패 시험용은 따로 발급").
 22. 14번 TLS-01을 한 번 더 확인하고 앱 화면에서 로그인과 글 조회가 되는지 본다.

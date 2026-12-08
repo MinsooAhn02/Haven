@@ -79,8 +79,12 @@
     - db-1 서버 인증서·키: `/etc/postgresql/tls/server.crt`, `server.key` (postgres:postgres, 600)
     - db-1 루트 CA: `/etc/postgresql/tls/haven-ca.crt` (3주 `ssl_ca_file`용)
     - web-1 루트 CA: `/etc/haven/tls/haven-ca.crt` (644, 배포 스크립트가 둔다)
-    - 3주 web-1 클라이언트 인증서·키: `/etc/haven/tls/web1-client.crt`, `web1-client.key` (키는 앱 실행 사용자 haven 소유, 600)
+    - 3주 web-1 클라이언트 인증서·키(DB 사용자별 2쌍, CN = DB 사용자 이름): `/etc/haven/tls/haven_app.crt`·`haven_app.key`, `/etc/haven/tls/haven_owner.crt`·`haven_owner.key` (키는 haven 소유, 600. A-D6 12/08 변경)
 - 남은 것: 만료 알림(기타 결정 "만료 알림 실행", 권혁민 담당)은 아래 "만료 알림 실행"에 확정했다(14일, web-1, 평일 10:00 Asia/Seoul).
+- 되돌릴 조건:
+  - hosts 방식: db-1 IP가 바뀌거나 재부팅 등으로 hosts 줄이 반복해서 사라져 배포가 멈추는 일이 계속되면 Route 53 내부 영역으로 바꾼다(비용 생김).
+  - 실습 CA: 권혁민 PC의 루트 CA 개인키를 잃거나 유출이 의심되면 새 루트 CA로 바꾸고(제약 칸의 "부재 시 교체" 절차), 그 CA로 발급한 서버·클라이언트 인증서를 모두 다시 발급한다.
+  - 유효기간: 90일 인증서가 발표(1/11) 전에 만료될 상황이 되면 발급 기간을 다시 정한다.
 - 종료: 1/11 이후 CA 개인키 삭제(A-D7).
 - 12/07 권혁민·이민성 결정
 

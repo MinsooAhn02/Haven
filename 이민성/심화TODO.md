@@ -28,6 +28,7 @@
 - [x] **12/08~09** 12/10 스크립트 PR 작성·짝 리뷰(김보람) 받기. 12/10 오전에 병합할 수 있어야 한다 (12/08 #327 병합, 김보람·신요찬 승인)
 - [x] **12/09** 받은 인증서 점검(CA 지문, SAN, 90일, CA:FALSE·serverAuth, 키 짝)과 설정 백업 (1장 4~5번). 서버 시각 동기화 확인(`timedatectl`) (12/08 앞당겨 완료. CA 지문·체인·SAN·90일·CA:FALSE·serverAuth·키 짝·파일 권한 모두 맞음, 설정 백업 3개 `.bak-20261208`, 시각 동기화 yes)
 - [ ] **12/09** #327 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`, 두 번째부터 새 `deploy.sh`). 사이트 정상, `sudo grep -E '^(DB_SSL|HAVEN_NOTE_KEY)' /etc/haven/haven.env`에 `HAVEN_NOTE_KEY_REGION` 한 줄만 늘고 `DB_SSL` 줄은 없는지, NOTE 안내가 나오는지 확인 (12/10 순서를 하루 당김, 결정표 A-D6 12/08 변경)
+- [ ] **12/09** web-1 `timedatectl` 확인, db-1 `/root/setup/`에 새 `site-lib.sh`·`db-setup.sh` 넣고 PC 값과 sha256 대조 (초안 2장 6번)
 - [ ] **12/09** 12/10 PostgreSQL reload 시각과 잠깐 접속이 끊길 수 있음을 팀에 공지
 - [ ] db-1 TLS 설정 준비와 되돌리기 절차 (`db1_TLS_적용순서_초안.md`, 12/09 서버에서 실행 후 결과 반영)
 - [x] **12/10 스크립트 PR** (요찬 TLS 코드 PR보다 **먼저** 병합. 12/07 #313·#314 리뷰에서 정함) (12/08 #327 병합)
@@ -51,7 +52,8 @@
     - 키 버전 변경은 "`site.conf` 변경 → `deploy.sh` 재실행"으로 반영. 배포가 실패해도 `haven.env`는 새 값으로 남는다.
   - 시험: 위 각 경우(정상, 둘 다 없음, 한쪽만, 형식 오류, 중복, ACTIVE 미포함, hosts 중복·IP 변경·IP 형식 오류)를 기존 `test-site-lib.sh`처럼 root·AWS 없이 돌릴 수 있게 추가.
 - [ ] **12/10 적용** (`db1_TLS_적용순서_초안.md` 2장 2-1 → 2-2 → 2-3, 3장 TLS-01·02·03 확인)
-  - 스크립트 PR 병합 → 그 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`가 전환, 두 번째부터 새 `deploy.sh`) → `haven.env`에 `DB_SSL` 두 줄 확인 → 요찬 TLS 코드 PR 병합 → 배포
+  - ~~스크립트 PR 병합 → 그 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`가 전환, 두 번째부터 새 `deploy.sh`) → `haven.env`에 `DB_SSL` 두 줄 확인 → 요찬 TLS 코드 PR 병합 → 배포~~ **[12/08 변경]**
+  - 새 순서(12/08, #327 검사 기준, 결정표 A-D6 12/08 변경): (12/09) 두 번 배포 → db-1 `DB_TLS=on` → web-1 `web-setup.sh`로 이름·IP·CA → 한 번 더 배포해 `DB_SSL` 두 줄 확인 → 요찬 #318 병합·배포(TLS-01) → db-1 `DB_TLS=require`(TLS-03). 명령은 초안 2장(12/08 갱신)
   - 요찬 TLS PR 병합 직전 `makemigrations --check` 결과를 PR 댓글로 남기기로 함(요찬). 보호 메모 PR(migration 0003)은 12/10 전에 병합하지 않는다.
 - [ ] **12/10~11** `/haven/web`·`/haven/db` CloudWatch 로그 압축 보관 (A-D7)
 - [ ] 김보람 IAM Deny 적용 알림을 받으면 db-1에서 `backup.sh` 실행 확인 (KEY-02 기존 기능 영향). 날짜는 김보람이 정함(12/11 요청, 12/07 조장 댓글). 적용 전 정책 JSON을 남겨 달라고 요청

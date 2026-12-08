@@ -29,6 +29,34 @@
       }
     },
     {
+      "Sid": "DenyWebDecryptOutsideSeoulSSM",
+      "Effect": "Deny",
+      "Principal": {
+        "AWS": "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role"
+      },
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "kms:ViaService": "ssm.ap-northeast-2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "DenyWebDecryptOutsideEncryptionPath",
+      "Effect": "Deny",
+      "Principal": {
+        "AWS": "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role"
+      },
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringNotLike": {
+          "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/*"
+        }
+      }
+    },
+    {
       "Sid": "DenyDBRoleDecrypt",
       "Effect": "Deny",
       "Principal": {

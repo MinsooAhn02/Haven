@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # web-1에서 root로 실행: bash deploy.sh <40자리 commit SHA>
+# 실제로 도는 것은 지금 배포된 release(current) 안의 이 파일이다. 이 파일이 바뀐 commit은 같은 commit으로 두 번 배포해야
+# 두 번째부터 새 내용이 적용된다(첫 번째는 옛 deploy.sh가 새 release로 전환만 한다).
 # 지정 commit을 releases/<sha>에 풀고 → 의존성 → migrate(haven_owner) → 전환 → /healthz 확인.
 # 확인 실패 시 이전 release로 되돌린다. DB migration은 되돌리지 않는다(되돌릴 땐 백업 복원).
 source "$(dirname "$0")/common.sh"
@@ -37,6 +39,20 @@ HTTPS_ON=0; [[ ${CSRF_TRUSTED_ORIGINS:-} == https://* ]] && HTTPS_ON=1
 # 시험 메일(앱계약 1.2·결정 E6): site.conf에 MAIL_FROM이 있으면 ses·발신 주소·리전을 같이 쓰고, 없으면 console(보내지 않음).
 # 주소 형식이 이상하면 아무것도 바꾸기 전에 멈춘다.
 MAIL_LINES=$(mail_env_lines "${MAIL_FROM:-}" "$AWS_REGION") || die "MAIL_FROM in /etc/haven/site.conf is invalid (nothing switched)"
+# 보호 메모 키 환경값(A-D3, 앱계약 1.2·10.5): site.conf의 NOTE_KEY_ACTIVE·VERSIONS를 옮겨 쓰고 리전은 AWS_REGION.
+# 둘 다 없으면(키 생성 전) 리전 줄만. 한쪽만·형식·중복·ACTIVE 미포함이면 바꾸기 전에 멈춘다. 앱도 migrate 전에 같은 검사를 한다.
+NOTE_LINES=$(note_key_env_lines "${NOTE_KEY_ACTIVE:-}" "${NOTE_KEY_VERSIONS:-}" "$AWS_REGION") \
+  || die "NOTE_KEY_ACTIVE/NOTE_KEY_VERSIONS in /etc/haven/site.conf are invalid (nothing switched)"
+# DB TLS(A-D6, TLS-08): DB_HOST가 이름(db.haven.internal)이면 verify-full과 CA 경로 두 줄을 쓴다.
+# CA 파일 지문이 site.conf의 DB_CA_SHA256과 다르거나, 이름이 DB_PRIVATE_IP로 풀리지 않으면 바꾸기 전에 멈춘다.
+# DB_HOST가 IP이고 지문이 없으면 TLS 적용 전 상태라 두 줄을 쓰지 않는다(앱 TLS 코드가 들어오면 앱이 시작을 거부해 알 수 있다).
+TLS_LINES=$(tls_env_lines "$DB_HOST" /etc/haven/tls/haven-ca.crt "${DB_CA_SHA256:-}") \
+  || die "DB TLS settings are not ready (nothing switched). See docs: 이민성/db1_TLS_적용순서_초안.md"
+if [[ -n $TLS_LINES ]]; then
+  resolves_to "$DB_HOST" "${DB_PRIVATE_IP:-}" || die "$DB_HOST does not resolve to DB_PRIVATE_IP: run web-setup.sh again (nothing switched)"
+else
+  is_local_db_host "$DB_HOST" || echo "NOTE: DB TLS is not configured yet (DB_HOST is an IP). haven.env gets no DB_SSL* lines"
+fi
 umask 027
 cat > /etc/haven/haven.env.new <<EOF
 DJANGO_SECRET_KEY=$SECRET_KEY
@@ -50,6 +66,8 @@ HAVEN_UPLOAD_DIR=$H/uploads
 ${CSRF_TRUSTED_ORIGINS:+DJANGO_CSRF_TRUSTED_ORIGINS=$CSRF_TRUSTED_ORIGINS}
 DJANGO_HTTPS=$HTTPS_ON
 $MAIL_LINES
+$NOTE_LINES
+$TLS_LINES
 EOF
 chgrp haven /etc/haven/haven.env.new && mv /etc/haven/haven.env.new /etc/haven/haven.env
 umask 022

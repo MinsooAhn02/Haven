@@ -11,6 +11,18 @@
     {% csrf_token %}
     <div class="field"><label for="id_title">제목</label>{{ form.title }}{% for error in form.title.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}</div>
     <div class="field"><label for="id_body">내용</label>{{ form.body }}{% for error in form.body.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}</div>
+    {% if form.protected_note %}
+      <div class="field">
+        <label for="id_protected_note">보호 메모 (선택)</label>
+        <p id="protected-note-help" class="intro">시험용 가상 메모입니다. 실제 개인정보를 넣지 마세요. 나만 볼 수 있고 공유한 사람에게는 보이지 않습니다. 최대 500바이트(한글 약 166자).</p>
+        <textarea name="{{ form.protected_note.html_name }}" id="id_protected_note" aria-describedby="protected-note-help{% if form.protected_note.errors %} protected_note-error{% endif %}" {% if form.protected_note.errors %}aria-invalid="true"{% endif %}>{{ form.protected_note.value|default_if_none:'' }}</textarea>
+        {% if form.protected_note.errors %}
+          <ul id="protected_note-error" class="field-error" role="alert">
+            {% for error in form.protected_note.errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    {% endif %}
     <div class="actions">
       {% if mode == 'edit' %}
         <a class="button button-secondary" href="{% url 'posts:detail' pk=post.pk %}">취소</a>

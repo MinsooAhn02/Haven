@@ -14,8 +14,9 @@
     {% if form.protected_note %}
       <div class="field">
         <label for="id_protected_note">보호 메모 (선택)</label>
-        <p id="protected-note-help" class="intro">시험용 가상 메모입니다. 실제 개인정보를 넣지 마세요. 나만 볼 수 있고 공유한 사람에게는 보이지 않습니다. 최대 500바이트(한글 약 166자).</p>
-        <textarea name="{{ form.protected_note.html_name }}" id="id_protected_note" aria-describedby="protected-note-help{% if form.protected_note.errors %} protected_note-error{% endif %}" {% if form.protected_note.errors %}aria-invalid="true"{% endif %}>{{ form.protected_note.value|default_if_none:'' }}</textarea>
+        <p id="protected-note-help" class="intro">{{ form.protected_note.help_text }}</p>
+        <textarea name="{{ form.protected_note.html_name }}" id="id_protected_note" rows="4" aria-describedby="protected-note-help{% if form.protected_note.errors %} protected_note-error{% endif %}" {% if form.protected_note.errors %}aria-invalid="true"{% endif %}>
+{{ form.protected_note.value|default_if_none:'' }}</textarea>
         {% if form.protected_note.errors %}
           <ul id="protected_note-error" class="field-error" role="alert">
             {% for error in form.protected_note.errors %}<li>{{ error }}</li>{% endfor %}

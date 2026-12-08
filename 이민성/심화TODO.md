@@ -64,8 +64,10 @@
 
 ### 3주 · 12/21~12/24 · 도전 과업·필수 마무리
 
-- [ ] mTLS: web-1에 Web 클라이언트 인증서 배포, DB에서 인증서 주체를 DB 사용자에 매핑
-  - **2주(12/18) 전에 로컬 PostgreSQL 16으로 먼저 시험:** PostgreSQL 문서상 `map` 옵션은 ident·peer·gssapi·sspi·cert 방식용이라, 지금 결정(scram + `clientcert=verify-full` + 인증서 1개 이름 매핑)은 설정 오류가 날 수 있다. scram + `verify-full`이면 인증서 CN이 DB 사용자 이름과 같아야 한다. 안 되면 A-D6을 고친다: ① scram + `verify-full` + 인증서 2개(CN `haven_app`·`haven_owner`) ② `cert` 방식 + map + 인증서 1개 중 하나(TLS-05 주체 불일치 시험이 되는 방식). `verify-ca`는 CN을 보지 않아 TLS-05를 못 하므로 쓰지 않는다
+- [ ] mTLS: web-1에 클라이언트 인증서 2개(CN `haven_app`·`haven_owner`) 배포, pg_hba web-1 두 줄에 `clientcert=verify-full` (A-D6 12/08 변경)
+  - [x] 로컬 PostgreSQL 16 사전 시험 (12/08): 기존 방식(인증서 1개 이름 매핑)은 설정 오류로 DB가 켜지지 않음 → A-D6을 ①(비밀번호 + 사용자별 인증서 2개)로 변경. 아래 결정 기록 참고
+  - [x] 권혁민·신요찬과 방식·파일 경로·환경값 맞추기 (12/08 #330, 둘 다 승인)
+  - [ ] `deploy.sh` 3주 수정: `haven.env`에는 `haven_app` 인증서 한 쌍(`DB_SSLCERT`·`DB_SSLKEY`)을 쓰고, `manage()`가 계정별로 `DB_USER`·`DB_PASSWORD`를 덮어쓰듯 `DB_SSLCERT`·`DB_SSLKEY`도 그 계정의 한 쌍으로 덮어쓴다(migrate는 owner, 그 뒤 확인은 app). 새 환경값 이름은 만들지 않는다(신요찬 #330). 빠뜨리면 owner에 app 인증서로 붙어 CN 불일치로 거부되고 migrate에서 멈춘다(nothing switched). 두 쌍 파일이 없거나 키가 600이 아니면 바꾸기 전에 멈추는 검사와 시험도 함께
 - [ ] 도전 과업 반영 배포
 - [ ] 만료 알림을 web-1에서 실행 (DB 역할에는 메일 발송 권한이 없음)
 - [ ] 기존 ALB·ACM HTTPS 증거 정리 (접속 화면, 인증서 유효성)
@@ -116,7 +118,7 @@
     - db-1 서버 인증서·키: `/etc/postgresql/tls/server.crt`, `server.key` (postgres:postgres, 600)
     - db-1 루트 CA: `/etc/postgresql/tls/haven-ca.crt` (3주 `ssl_ca_file`용)
     - web-1 루트 CA: `/etc/haven/tls/haven-ca.crt` (644, 배포 스크립트가 둔다)
-    - 3주 web-1 클라이언트 인증서·키: `/etc/haven/tls/web1-client.crt`, `web1-client.key` (키는 앱 실행 사용자 haven 소유, 600)
+    - 3주 web-1 클라이언트 인증서·키(DB 사용자별 2쌍, CN = DB 사용자 이름): `/etc/haven/tls/haven_app.crt`·`haven_app.key`, `/etc/haven/tls/haven_owner.crt`·`haven_owner.key` (키는 haven 소유, 600. A-D6 12/08 변경)
   - 만료 알림(권혁민 결정, 기타 결정 "만료 알림 실행", 12/07): 남은 기간이 14일 이하이면 만료 임박으로 알린다. web-1에서 평일(월~금) 한국 시각 10:00에 1번 실행한다. systemd timer `OnCalendar=Mon..Fri 10:00 Asia/Seoul`, `Persistent=true`(꺼져 있어 놓친 실행은 켜진 뒤 한 번)이며 서버 시간대(UTC)는 바꾸지 않는다. 적용 뒤 `systemctl list-timers`로 다음 실행이 한국 10:00인지 확인한다. 세부는 `권혁민/심화TODO.md`.
 - 종료: 1/11 이후 CA 개인키 삭제(A-D7).
 - 12/07 권혁민·이민성 결정
@@ -127,18 +129,47 @@
   - 드라이버: `psycopg[binary]==3.3.8` 유지(앱 의존성 파일 고정값).
   - 서버 검증: web-1 앱은 `sslmode=verify-full`과 CA 파일로 접속하고 이름은 `db.haven.internal`(A-D5). `require`·`prefer`·`disable`은 쓰지 않으며, CA 파일이 없거나 검증에 실패하면 접속을 실패시키고 평문으로 넘어가지 않는다(TLS-08). db-1 최소 TLS 1.2.
   - 접속 정책: `db-setup.sh`의 `pg_hba`에서 web-1 IP의 `haven_app`·`haven_owner` 줄을 `hostssl`로 바꾸고 `host` 줄은 남기지 않는다(TLS-03). 서버 내부 `local postgres peer`는 유지.
-  - mTLS(3주): 기존 비밀번호(scram) 인증에 `clientcert=verify-full`을 더한다(비밀번호 + 인증서). web-1 클라이언트 인증서 1개(CN `haven-web1`)를 DB 이름 매핑으로 `haven_app`·`haven_owner`에 연결한다.
+  - ~~mTLS(3주): 기존 비밀번호(scram) 인증에 `clientcert=verify-full`을 더한다(비밀번호 + 인증서). web-1 클라이언트 인증서 1개(CN `haven-web1`)를 DB 이름 매핑으로 `haven_app`·`haven_owner`에 연결한다.~~ **[기존, 12/08 폐기]** PostgreSQL 16에서 동작하지 않음. 아래 "12/08 변경" 참고.
   - 서버 개인키는 암호 없이 두고 postgres만 읽게 권한으로 보호한다. 인증서 교체는 설정 다시 읽기(reload)로 적용하고, 안 되면 재시작한다.
 - 왜:
   - 드라이버를 바꾸지 않아 앱 시험을 다시 하지 않아도 된다.
   - 이름까지 검증해야 가짜 DB 서버를 막을 수 있고(명세 6.2), 실패 시 평문으로 넘어가면 TLS가 의미 없어진다.
   - `hostssl`만 남기면 평문 접속은 규칙에 안 맞아 서버가 거부한다.
-  - mTLS는 기존 인증 위에 한 겹 더하는 방식이라 비밀번호나 인증서 하나가 유출돼도 접속할 수 없고, 문제 시 옵션만 빼서 되돌릴 수 있다. 인증서 1개 + 이름 매핑이 관리가 단순하다.
+  - ~~mTLS는 기존 인증 위에 한 겹 더하는 방식이라 비밀번호나 인증서 하나가 유출돼도 접속할 수 없고, 문제 시 옵션만 빼서 되돌릴 수 있다. 인증서 1개 + 이름 매핑이 관리가 단순하다.~~ **[기존, 12/08 폐기]** 두 겹이라는 목적은 아래 새 방식에서 그대로 유지한다.
   - 서버 개인키에 암호를 걸면 reload로 인증서를 바꿀 수 없어 재시작(서비스 중단)이 필요해진다.
   - 앱 환경값(12/07 신요찬과 확정): `DB_HOST=db.haven.internal`, `DB_SSLMODE=verify-full`, `DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. 3주에 `DB_SSLCERT`, `DB_SSLKEY` 추가. 이 이름은 아직 앱계약에 없으며, 신요찬 코드 PR에서 앱계약에 반영한다.
   - 적용 순서(12/10): db-1 SSL 켜기(pg_hba는 그대로) → web-1 TLS 코드·환경값 배포·TLS-01 확인 → pg_hba를 `hostssl`로 잠그기·TLS-03 확인. 신요찬 TLS 코드 PR은 이 배포 바로 직전에 병합한다. 서버 SSL 전에 배포하면 접속 검증이 실패해 `deploy.sh`가 migrate에서 멈추고, pg_hba를 먼저 잠그면 앱 접속이 끊길 수 있다. 자세한 순서는 `db1_TLS_적용순서_초안.md`.
   - 시작 거부(TLS-08): DB가 localhost가 아니면 `DB_SSLMODE=verify-full`과 CA 파일이 둘 다 있어야 앱이 시작한다. 값이 없거나 다른 값이면 시작하지 않는다. 신요찬이 2주 TLS 적용 전에 코드 PR로 넣는다.
 - 12/07 이민성 결정
+
+- **12/08 변경: mTLS 방식 (① 비밀번호 + 사용자별 인증서 2개)**
+  - 기존 방식이 안 된 이유 (12/08 작업 환경의 PostgreSQL 16.15에서 직접 시험):
+    - 비밀번호 방식(`scram-sha-256`)에는 이름 매핑(`map`)을 붙일 수 없다. `map`은 인증서·OS 계정처럼 외부 이름을 받는 방식(ident·peer·gssapi·sspi·cert)에서만 쓸 수 있다.
+    - `map`을 붙이면 pg_hba 설정 오류로 PostgreSQL이 켜지지 않는다: `authentication option "map" is only valid for authentication methods ident, peer, gssapi, sspi, and cert`.
+    - `map`을 빼면 `clientcert=verify-full`은 인증서 이름(CN)과 DB 사용자 이름이 같은지만 본다. 그래서 CN `haven-web1` 인증서 하나로는 `haven_app`·`haven_owner` 어느 쪽으로도 접속할 수 없다.
+  - 새로 고른 것:
+    - 기존 비밀번호(scram) 인증에 `clientcert=verify-full`을 더하는 방식은 그대로 둔다(비밀번호 + 인증서).
+    - 클라이언트 인증서를 DB 사용자마다 1개씩, 2개 발급한다(CN `haven_app`, CN `haven_owner`).
+    - pg_hba web-1 두 줄: `hostssl haven haven_app <web-1 IP>/32 scram-sha-256 clientcert=verify-full`, `haven_owner`도 같은 형식.
+    - 앱은 평소 `haven_app` 인증서로, `deploy.sh`의 migrate 단계는 `haven_owner` 인증서로 접속한다.
+  - 시험 결과 (같은 작업 환경, 실서버 아님. 3주 TLS-04·05로 다시 확인):
+    - 정상: `haven_app` 인증서 + 비밀번호, `haven_owner` 인증서 + 비밀번호 → 모두 접속 성공.
+    - 거부: 다른 사용자 인증서로 접속(주체 불일치), CN `haven-web1` 인증서, 인증서 없음, 다른 CA 인증서, 인증서는 맞고 비밀번호 틀림 → 5건 모두 거부.
+  - 왜 이 방식인가:
+    - 처음 목적(비밀번호와 인증서 두 겹, 둘 중 하나만 새어도 접속 불가)이 그대로 유지된다.
+    - 앱 계정과 관리 계정의 분리가 유지된다. `haven_owner` 비밀번호는 평소 실행 환경(`haven.env`)에 없어, 파일이나 환경값만 새어서는 owner로 접속할 수 없다. 다만 web-1 역할이 SSM `/haven/*`를 읽을 수 있어(`김보람/JSON/29`, `deploy.sh`도 이 권한으로 owner 비밀번호를 읽음), 앱 서버가 장악되면 owner 비밀번호도 읽힐 수 있다(남은 위험).
+    - 대안 ② `cert` 방식 + 인증서 1개 이름 매핑은 동작은 하지만, 인증서 파일 하나만 새어도 비밀번호 없이 `haven_owner`까지 접속된다. ①보다 owner 접속 조건이 약해져 고르지 않았다.
+    - `haven_app`에만 인증서를 매핑하고 `haven_owner`는 비밀번호로 두는 안은, 두 계정의 인증 방식이 달라져 고르지 않았다.
+    - `verify-ca`는 인증서 이름(CN)을 보지 않아 TLS-05 주체 불일치를 시험할 수 없어 쓰지 않는다.
+  - 바뀌는 일 (3주 전, 12/18까지 맞춘다):
+    - 권혁민: 클라이언트 인증서 2개 발급(CN `haven_app`·`haven_owner`, 용도 clientAuth). 만료 알림 대상에 2개 추가. A-D5 결정 기록의 클라이언트 인증서 경로 문장 수정.
+    - 신요찬: 앱 코드는 바꿀 것이 없다(#318이 `DB_SSLCERT`·`DB_SSLKEY` 둘 다 또는 둘 다 비움을 검사하고 그대로 넘김). 앱계약 1.2의 두 줄만 사용자별 두 쌍(평소 app, migrate는 `deploy.sh`가 owner로 덮어씀)으로 12/18까지 고친다(#330).
+    - 이민성: `deploy.sh` migrate 단계에서 owner 인증서로 바꿔 넘기기, `web-setup.sh`·`db-setup.sh`의 3주 설정, 결정표 A-D6 갱신.
+    - 파일 경로: 기존 `web1-client.crt`·`web1-client.key` 한 쌍 대신 `/etc/haven/tls/haven_app.crt`·`haven_app.key`, `/etc/haven/tls/haven_owner.crt`·`haven_owner.key`(키는 haven 소유 600, 파일 이름 = CN = DB 사용자 이름). 권혁민·신요찬 12/08 동의(#330). 키 600은 libpq가 실행 사용자 소유 키가 600보다 넓으면 쓰지 않기 때문.
+    - 권혁민 발급·점검(12/08 #330): 서버 인증서와 같은 방식(web-1에서 키·CSR 생성 → 공개키 해시 대조 → 서명), CN `haven_app`·`haven_owner`, clientAuth, CA:FALSE, 90일, SAN 없음. 만료 알림 대상은 CA·DB 서버 인증서·`haven_app`·`haven_owner` 4개(클라이언트는 .crt만 읽음).
+    - owner 키도 haven 소유여야 한다(`deploy.sh`의 migrate가 `runuser -u haven`으로 돈다). 그래서 owner 보호는 owner 비밀번호가 평소 `haven.env`에 없다는 점에 달려 있다(위 "왜"의 남은 위험과 같음).
+  - 되돌릴 조건: 실서버 TLS-04·05에서 실패하고 3주 안에 고치지 못하면, mTLS(도전 과업)는 보류로 기록하고 서버 검증 TLS(필수)만 유지한다.
+- 12/08 이민성 결정
 
 ### A-D7 운영 · 12/08까지
 

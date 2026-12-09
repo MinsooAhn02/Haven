@@ -14,3 +14,4 @@
 | KMS_운영용_키_기본정책_초안.json | 미적용 |
 | KMS_운영용_키_수정정책_초안.json | 미적용 |
 | IAM_Web_키접근_허용정책_초안.json | 미적용 (Web 서버 IAM 역할, KMS 키 ID 확정 후 적용) |
+| IAM_관리자_KMS_추가권한_초안.json | 미적용 (`kms:Encrypt`, 12/11 운영용 KMS 키 생성 후 개인 IAM 정책에 추가 예정) |

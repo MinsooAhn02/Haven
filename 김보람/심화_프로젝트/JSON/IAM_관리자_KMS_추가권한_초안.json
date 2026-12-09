@@ -22,7 +22,11 @@
         {
             "Sid": "AllowHavenKMSPolicyManagement",
             "Effect": "Allow",
-            "Action": "kms:PutKeyPolicy",
+            "Action": [
+                "kms:PutKeyPolicy",
+                "kms:DescribeKey",
+                "kms:GetKeyPolicy"
+            ],
             "Resource": "arn:aws:kms:ap-northeast-2:${ACCOUNT_ID}:key/${KMS_KEY_ID}",
             "Condition": {
                 "StringEquals": {

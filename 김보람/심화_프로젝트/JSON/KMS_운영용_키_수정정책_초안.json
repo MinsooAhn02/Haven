@@ -12,6 +12,27 @@
       "Resource": "*"
     },
     {
+      "Sid": "AllowHavenKeyAdministrator",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::${ACCOUNT_ID}:user/${ADMIN_USER}"
+      },
+      "Action": [
+        "kms:PutKeyPolicy",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        },
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        }
+      }
+    },
+    {
       "Sid": "AllowWebRoleDecrypt",
       "Effect": "Allow",
       "Principal": {

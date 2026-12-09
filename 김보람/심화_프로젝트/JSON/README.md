@@ -10,6 +10,6 @@
 
 | 파일명 | 적용 상태 |
 |---|---|
-| Haven-Encryption-Key-Admin.json | 12/08 적용 완료 (개인 IAM 사용자) |
+| Haven-Encryption-Key-Admin.json | 12/08 적용 완료 (개인 IAM 사용자), 12/09 `ssm:PutParameter` 추가 적용 |
 | KMS_운영용_키_기본정책_초안.json | 미적용 |
 | KMS_운영용_키_수정정책_초안.json | 미적용 |

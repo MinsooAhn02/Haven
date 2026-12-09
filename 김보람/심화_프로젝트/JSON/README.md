@@ -13,3 +13,4 @@
 | Haven-Encryption-Key-Admin.json | 12/08 적용 완료 (개인 IAM 사용자), 12/09 `ssm:PutParameter` 추가 적용 |
 | KMS_운영용_키_기본정책_초안.json | 미적용 |
 | KMS_운영용_키_수정정책_초안.json | 미적용 |
+| IAM_Web_키접근_허용정책_초안.json | 미적용 (Web 서버 IAM 역할, KMS 키 ID 확정 후 적용) |

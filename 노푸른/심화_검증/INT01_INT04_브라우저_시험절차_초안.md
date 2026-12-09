@@ -97,13 +97,13 @@ $note501 = 'a' * 501
 | APP-05 | 서버 재시험 없이 자동 시험만 | `posts/tests/test_csrf.py` |
 | APP-06 | 서버: 푸른 화면 확인 | `posts/tests/test_output_escape.py` |
 | APP-08 | 서버: `ENC-10` 로그 점검과 함께 | `posts/tests/test_request_log.py`, `config/tests/test_server_error.py` |
-| APP-11 | 서버: 요찬이 `ENC-08`과 함께 실행 | `posts/tests/test_body_limit.py`, `posts/tests/test_protected_note.py`의 `testapp11*` 3건 |
+| APP-11 | 서버: 요찬이 `ENC-08`과 함께 실행 | `posts/tests/test_body_limit.py`, `posts/tests/test_protected_note.py`의 `test_app11_*` 3건 (`test_app11_create_with_note`, `test_app11_edit_with_note`, `test_app11_without_csrf_token_is_403_and_no_key_read`) |
 | SH-01·02 | 혁민 요청 시험 | `posts/tests/test_sharing.py` |
 | SH-03 | 혁민 요청 시험 | `posts/tests/test_sharing.py`, `posts/tests/test_attachments.py` |
 | UP-01·06 | 혁민 요청 시험 | `posts/tests/test_attachments.py` |
 | UP-08 | 서버 재시험 여부 미정; 혁민 CLI에는 케이스 없음 | `posts/tests/test_attachments.py` |
 
-APP-01·04·07·09·10은 심화 변경과 무관하므로 별도 재시험에서 제외하고 자동 시험 전체 통과로만 확인한다는 요찬의 답변이다. UP-08의 INT-04 전체 포함 여부는 미정이다. DB·DEP·NET 및 실행 ID·증거 공유 방식 등 나머지 미확정 사항은 별도 협의한다. 실제 INT-04 시험은 미착수다.
+APP-01·04·07·09·10은 심화 변경과 무관하므로 별도 재시험에서 제외하고 자동 시험 전체 통과로만 확인한다는 요찬의 답변이다. UP-08의 INT-04 전체 포함 여부는 미정이다. DB·DEP·NET 재시험 범위는 미정이며 12/17~18 이전에 관련 담당자 및 팀장과 협의한다. 실행 ID·증거 공유 방식 등 나머지 미확정 사항도 별도 협의한다. 실제 INT-04 시험은 미착수다.
 
 INT-02에서 보람은 Web 키 조회·복호화 허용과 DB·권한 없는 주체의 거부를 시험하고 웹 회원별 권한은 요찬과 협의해 결과를 푸른에게 전달한다. 실행 ID와 증거 공유 방식은 아직 정해지지 않았다.
 

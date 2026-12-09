@@ -1,0 +1,23 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowHavenKMSEncrypt",
+            "Effect": "Allow",
+            "Action": "kms:Encrypt",
+            "Resource": "arn:aws:kms:ap-northeast-2:${ACCOUNT_ID}:key/${KMS_KEY_ID}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "kms:ViaService": "ssm.ap-northeast-2.amazonaws.com"
+                },
+                "StringLike": {
+                    "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/*"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        }
+    ]
+}

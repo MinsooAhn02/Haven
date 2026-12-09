@@ -38,3 +38,24 @@
 - 백업 담당자의 GetObjectVersion은 메타데이터 조회뿐 아니라 본문 조회 API에도 적용되므로 백업용 KMS Decrypt는 부여하지 않는다. 실제 기존 권한까지 합산하여 확인한다. 목록 조회 및 S3 버킷 설정·정책 변경 권한은 이 4개 정책의 범위 밖이다.
 - 실제 IAM 주체·버킷 이름·키 ARN, 설정 담당자 권한, KEY-08·09 분리 시험 환경은 미확정이다. 모든 정책 검토 및 승인 전 실행하지 않는다.
 - 근거: [S3 조건부 쓰기](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html), [SSE-KMS 권한 및 암호화 컨텍스트](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html), [S3 작업 및 조건 키](https://docs.aws.amazon.com/service-authorization/latest/reference/list_s3.html), [SSM Overwrite 조건](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policy-conditions.html).
+
+### 백업·복구 정책 자리 표시자 치환
+
+| 치환 변수 | 실제 대입할 값 |
+|---|---|
+| `${ACCOUNT_ID}` | AWS 계정 번호 |
+| `${ADMIN_USER}` | 김보람 IAM 사용자 이름 |
+| `${RECOVERY_PRINCIPAL_ARN}` | 이민성 IAM 사용자 ARN |
+| `${BACKUP_BUCKET}` | 백업 전용 S3 버킷 이름 |
+| `${OPERATING_KMS_ARN}` | 운영용 KMS 키 ARN |
+| `${BACKUP_KMS_ARN}` | 백업용 KMS 키 ARN |
+| `${KEY_VERSION}` | 앱 암호화 키 버전 |
+| `${BACKUP_VERSION_ID}` | S3 백업 객체 버전 ID |
+
+**치환 시 주의 사항**
+
+- 정책 적용 전 해당 JSON의 모든 자리 표시자를 실제 값으로 치환한다.
+- 미치환 변수가 남아 있는지 확인한 후 적용한다.
+- 실제 값이 포함된 JSON은 GitHub에 올리지 않는다.
+
+**근거:** [PR #370 이민성님 검토 의견 3번](https://github.com/MinsooAhn02/Haven/pull/370#issuecomment-7544534414)

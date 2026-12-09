@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # web-1에서 root로 실행: DB_HOST=<db-1 사설 IP> ALLOWED_HOSTS=<도메인 또는 ALB 이름[,..]> bash web-setup.sh
 #   선택: CSRF_TRUSTED_ORIGINS=https://<도메인>  MAIL_FROM=<SES 인증 발신 주소>(시험 메일, 비우면 보내지 않음)
-#   다시 실행할 때 기존 site.conf에 있던 CSRF_TRUSTED_ORIGINS·MAIL_FROM을 빠뜨리면 멈춘다(지우려면 ALLOW_CLEAR=1).
+#   DB TLS(심화 A-D5·A-D6, 12/10부터): DB_HOST=db.haven.internal DB_PRIVATE_IP=<db-1 사설 IP>
+#        DB_CA_SHA256=<권혁민이 따로 보낸 CA 지문> DB_CA_FILE=<받은 CA 공개 인증서 경로(처음·교체 때만)>
+#        → CA를 /etc/haven/tls/haven-ca.crt에 두고, /etc/hosts에 이름 한 줄을 넣는다.
+#   보호 메모 키(A-D3, 키를 만든 뒤): NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 (교체 중에는 v2 / v1,v2)
+#   다시 실행할 때 기존 site.conf에 있던 CSRF_TRUSTED_ORIGINS·MAIL_FROM·DB_PRIVATE_IP·DB_CA_SHA256·NOTE_KEY_*를
+#   빠뜨리면 멈춘다(지우려면 ALLOW_CLEAR=1). REPO_URL·APP_SUBDIR·STATIC_SUBDIR는 빠뜨리면 기본값으로 덮이니 쓰던 값을 넘긴다.
 # Python venv, 비root 실행 계정 haven, Gunicorn(systemd, 127.0.0.1:8000), Nginx(:80) 준비.
 # 앱 코드는 넣지 않는다(deploy.sh가 함). 여러 번 실행해도 같은 결과.
 source "$(dirname "$0")/common.sh"
@@ -20,6 +25,36 @@ MAIL_FROM="${MAIL_FROM:-}"
 mail_env_lines "$MAIL_FROM" "$AWS_REGION" >/dev/null || die "MAIL_FROM is not a valid address: $MAIL_FROM"
 keep_or_die CSRF_TRUSTED_ORIGINS "${CSRF_TRUSTED_ORIGINS:-}" /etc/haven/site.conf || die "stopped before changing anything"
 keep_or_die MAIL_FROM "$MAIL_FROM" /etc/haven/site.conf || die "stopped before changing anything"
+DB_PRIVATE_IP="${DB_PRIVATE_IP:-}"; DB_CA_SHA256="${DB_CA_SHA256:-}"; DB_CA_FILE="${DB_CA_FILE:-}"
+NOTE_KEY_ACTIVE="${NOTE_KEY_ACTIVE:-}"; NOTE_KEY_VERSIONS="${NOTE_KEY_VERSIONS:-}"
+CA_DST=/etc/haven/tls/haven-ca.crt
+for k in DB_PRIVATE_IP DB_CA_SHA256 NOTE_KEY_ACTIVE NOTE_KEY_VERSIONS; do
+  keep_or_die "$k" "${!k}" /etc/haven/site.conf || die "stopped before changing anything"
+done
+note_key_env_lines "$NOTE_KEY_ACTIVE" "$NOTE_KEY_VERSIONS" "$AWS_REGION" >/dev/null || die "stopped before changing anything"
+[[ -z $DB_PRIVATE_IP ]] || is_ipv4 "$DB_PRIVATE_IP" || die "DB_PRIVATE_IP is not an IPv4 address: $DB_PRIVATE_IP"
+if [[ -n $DB_CA_SHA256 ]]; then
+  DB_CA_SHA256=$(sha256_norm "$DB_CA_SHA256") || die "stopped before changing anything"
+fi
+if [[ -n $DB_CA_FILE ]]; then
+  # 받은 CA는 따로 받은 지문과 대조하고, CA 인증서(CA:TRUE)인지 본다. 다르면 아무것도 바꾸지 않는다.
+  [[ -n $DB_CA_SHA256 ]] || die "DB_CA_FILE needs DB_CA_SHA256 (the fingerprint 권혁민 sent separately)"
+  [[ $(cert_sha256 "$DB_CA_FILE") == "$DB_CA_SHA256" ]] || die "DB_CA_FILE fingerprint does not match DB_CA_SHA256 (stopped before changing anything)"
+  openssl x509 -in "$DB_CA_FILE" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' \
+    || die "DB_CA_FILE is not a CA certificate (basicConstraints CA:TRUE missing)"
+fi
+if is_host_name "$DB_HOST"; then
+  # 이름으로 접속하면 TLS다(tls_env_lines). 이름을 풀 IP와 CA가 모두 있어야 한다.
+  [[ -n $DB_PRIVATE_IP && -n $DB_CA_SHA256 ]] || die "DB_HOST=$DB_HOST needs DB_PRIVATE_IP and DB_CA_SHA256"
+  [[ -n $DB_CA_FILE ]] || [[ $(cert_sha256 "$CA_DST" 2>/dev/null) == "$DB_CA_SHA256" ]] \
+    || die "no DB_CA_FILE given and $CA_DST is missing or does not match DB_CA_SHA256"
+  hosts_render /etc/hosts "$DB_HOST" "$DB_PRIVATE_IP" >/dev/null || die "stopped before changing anything"
+elif ! is_ipv4 "$DB_HOST"; then
+  die "DB_HOST must be db-1's IPv4 address or its certificate name (db.haven.internal): $DB_HOST"
+elif [[ -n $DB_CA_SHA256 ]]; then
+  # IP로는 인증서 이름 검증이 반드시 실패한다. TLS를 일부러 되돌릴 때는 DB_CA_SHA256= ALLOW_CLEAR=1 로 지운다.
+  die "DB_HOST is an IP but DB_CA_SHA256 is set. Use DB_HOST=db.haven.internal, or clear it with DB_CA_SHA256= ALLOW_CLEAR=1 to roll back"
+fi
 
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -yq python3-venv nginx git curl
@@ -54,8 +89,29 @@ PARAM_PREFIX=$PARAM_PREFIX
 CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
 AWS_REGION=$AWS_REGION
 MAIL_FROM=$MAIL_FROM
+DB_PRIVATE_IP=$DB_PRIVATE_IP
+DB_CA_SHA256=$DB_CA_SHA256
+NOTE_KEY_ACTIVE=$NOTE_KEY_ACTIVE
+NOTE_KEY_VERSIONS=$NOTE_KEY_VERSIONS
 EOF
 chmod 640 /etc/haven/site.conf; chgrp haven /etc/haven/site.conf
+
+# DB TLS 신뢰 CA(공개 인증서). 앱 실행 계정 haven이 읽는다. CA 개인키는 이 서버에 두지 않는다(A-D5).
+install -d -o root -g haven -m 750 /etc/haven/tls
+if [[ -n $DB_CA_FILE ]]; then
+  install -o root -g root -m 644 "$DB_CA_FILE" "$CA_DST.new" && mv -f "$CA_DST.new" "$CA_DST"
+  [[ $(cert_sha256 "$CA_DST") == "$DB_CA_SHA256" ]] || die "installed $CA_DST does not match DB_CA_SHA256"
+fi
+# db-1 내부 이름(A-D5): 우리 표식이 붙은 한 줄만 관리한다. 바뀐 게 있을 때만 쓰고, 이전 파일은 .haven-prev로 남긴다.
+if is_host_name "$DB_HOST"; then
+  HOSTS_NEW=$(mktemp)
+  hosts_render /etc/hosts "$DB_HOST" "$DB_PRIVATE_IP" > "$HOSTS_NEW" || die "hosts update failed"
+  if ! cmp -s "$HOSTS_NEW" /etc/hosts; then
+    cp -p /etc/hosts /etc/hosts.haven-prev && cat "$HOSTS_NEW" > /etc/hosts
+  fi
+  rm -f "$HOSTS_NEW"
+  resolves_to "$DB_HOST" "$DB_PRIVATE_IP" || die "/etc/hosts updated but $DB_HOST still does not resolve to DB_PRIVATE_IP"
+fi
 
 cat > /etc/systemd/system/haven.service <<EOF
 [Unit]

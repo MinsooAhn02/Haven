@@ -1,6 +1,6 @@
 # 심화 프로젝트 권한 정책 JSON
 
-심화 프로젝트에서 사용하는 KMS 키 정책 및 IAM 권한 정책의 기록 폴더.
+심화 프로젝트에서 사용하는 KMS 키 정책, S3 버킷 정책 및 IAM 권한 정책의 기록 폴더.
 
 - 생성 전 정책 초안과 실제 적용된 정책을 구분하여 기록한다.
 - 기존 IAM 정책 변경 전·후 기록은 날짜와 적용 상태를 표시한다.
@@ -17,9 +17,24 @@
 | IAM_관리자_KMS_추가권한_초안.json | 미적용 (`kms:Encrypt`만 유지, 12/11 운영용 KMS 키 생성 후 추가 예정. 관리 권한 3개는 초기 KMS 키 정책에서 직접 허용하므로 중복 문장 제거 완료) |
 | IAM_KEY01_시험용_임시권한_초안.json | 미적용 (개인 IAM 사용자, `/haven/test-key-access` 1개, 12/14~18 KEY-01 시험 직전 별도 정책으로 부여, 시험용 파라미터 삭제 및 시험 종료 후 회수 예정) |
 | IAM_DB_키접근_거부정책_초안.json | 미적용 (DB 서버 IAM 역할 `haven-ec2-ssm-role`, 12/11 KMS 키 ID 확정 후 적용 예정) |
+| [KMS_백업용_키_정책_초안.json](KMS_백업용_키_정책_초안.json) | 미적용 (검토용 초안, 백업용 KMS 초기 키 정책) |
+| [S3_키백업_버킷정책_초안.json](S3_키백업_버킷정책_초안.json) | 미적용 (검토용 초안, 백업 전용 S3 버킷 정책) |
+| [IAM_키백업_허용정책_초안.json](IAM_키백업_허용정책_초안.json) | 미적용 (검토용 초안, 김보람 백업 및 메타데이터 확인 권한) |
+| [IAM_키복구_임시권한_초안.json](IAM_키복구_임시권한_초안.json) | 미적용 (검토용 초안, 승인된 복구 주체에 한시 부여, 회수 필요) |
 
 ## 12/09 KMS 키 생성 방식 확정
 
 - [PR #353 이민성님 검토 의견](https://github.com/MinsooAhn02/Haven/pull/353#issuecomment-7537693957)에 따라 수정 정책을 초기 키 정책으로 사용한다. 개인 IAM 사용자에게 해당 키의 `kms:PutKeyPolicy`, `kms:DescribeKey`, `kms:GetKeyPolicy`를 직접 허용한다.
 - 관리자 IAM 추가 권한 초안의 중복 관리 문장을 제거하여 정책 수정·조회 권한 3개는 KMS 키 정책에서 직접 허용하고, IAM 추가 권한 초안에는 `kms:Encrypt`만 유지한다.
 - 서울 리전과 MFA 조건을 유지한다. 실제 CloudShell 인증 상태에서 해당 조건이 충족되고 AWS 정책 안전성 검사를 통과하는지는 키 생성 시 확인한다. AWS 공식 문서에 따르면 초기 키 정책을 통해 생성자의 후속 정책 수정 권한을 확보할 수 있다. 안전성 검사는 임의로 우회하지 않는다. ([AWS CreateKey 공식 문서](https://docs.aws.amazon.com/kms/latest/APIReference/API_CreateKey.html))
+
+## 백업·복구 정책 초안 (PR #369 후속)
+
+- [백업·복구 절차서](../암호화_키_백업_복구_절차서.md)의 3장(KMS), 4장(S3), 5장(IAM)과 연결한다. 계획서 4.2~4.6 및 5.1~5.3에 따른 사전 검토용이며 실제 적용하지 않았다.
+- `${ACCOUNT_ID}`, `${ADMIN_USER}`, `${RECOVERY_PRINCIPAL_ARN}`, `${BACKUP_BUCKET}`, `${BACKUP_KMS_ARN}`, `${OPERATING_KMS_ARN}`, `${KEY_VERSION}`, `${BACKUP_VERSION_ID}`는 실제 값으로 치환할 자리 표시자이다. 적용 전 승인된 값으로 치환하며 실제 사본은 GitHub에 올리지 않는다.
+- 복구 주체는 키 정책의 Deny 예외에만 포함되며 직접 Allow하지 않는다. 기존 IAM 정책·그룹·키 정책·Grant로 이미 권한을 보유하는지 확인하고, 복구 시 승인된 버전에 대한 IAM 임시 정책만 부여하고 회수한다. MFA 조건이 실제 CloudShell/역할 및 서비스 경유 요청에서 충족되는지 시험한다. 예외가 허용을 의미하지 않는다.
+- 백업용 KMS는 서울 S3 경유, 객체 ARN 암호화 컨텍스트(`encryption/*`), S3 Bucket Key 비활성화를 전제로 한다. 현재 앱 키 객체 전용이며 IAM·KMS 정책 JSON 보관 경로/권한은 별도 검토한다.
+- S3 정책은 단건 PutObject, 지정 KMS ARN 명시, If-None-Match 조건을 전제로 한다. 삭제 Deny는 관리자도 적용되므로 보존 종료 후 승인 및 정책 변경 절차가 필요하다. 수명 주기 자동 삭제 및 정책 변경 권한은 별도 점검한다.
+- 백업 담당자의 GetObjectVersion은 메타데이터 조회뿐 아니라 본문 조회 API에도 적용되므로 백업용 KMS Decrypt는 부여하지 않는다. 실제 기존 권한까지 합산하여 확인한다. 목록 조회 및 S3 버킷 설정·정책 변경 권한은 이 4개 정책의 범위 밖이다.
+- 실제 IAM 주체·버킷 이름·키 ARN, 설정 담당자 권한, KEY-08·09 분리 시험 환경은 미확정이다. 모든 정책 검토 및 승인 전 실행하지 않는다.
+- 근거: [S3 조건부 쓰기](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html), [SSE-KMS 권한 및 암호화 컨텍스트](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html), [S3 작업 및 조건 키](https://docs.aws.amazon.com/service-authorization/latest/reference/list_s3.html), [SSM Overwrite 조건](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policy-conditions.html).

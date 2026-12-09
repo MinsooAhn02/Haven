@@ -30,7 +30,7 @@
 - [x] **12/09** #327 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`, 두 번째부터 새 `deploy.sh`). 사이트 정상, `sudo grep -E '^(DB_SSL|HAVEN_NOTE_KEY)' /etc/haven/haven.env`에 `HAVEN_NOTE_KEY_REGION` 한 줄만 늘고 `DB_SSL` 줄은 없는지, NOTE 안내가 나오는지 확인 (12/10 순서를 하루 당김, 결정표 A-D6 12/08 변경) (12/09 완료. main `9c8d036`으로 두 번 배포, 앱 코드·migration 변경 없음 확인. 두 번째에 NOTE 안내, `haven.env`는 `HAVEN_NOTE_KEY_REGION`만 늘고 `DB_SSL` 줄 없음, 사이트 로그인·글 조회 정상)
 - [x] **12/09** web-1 `timedatectl` 확인, db-1 `/root/setup/`에 새 `site-lib.sh`·`db-setup.sh` 넣고 PC 값과 sha256 대조 (초안 2장 6번) (12/09 완료. web-1 synchronized yes. db-1은 원문 붙여넣기가 한글 주석에서 깨져 gzip+base64로 다시 넣었고 세 파일 sha256 일치. 초안 6번 방법 수정)
 - [x] **12/09** 12/10 PostgreSQL reload 시각과 잠깐 접속이 끊길 수 있음을 팀에 공지 (12/09 Discord 공지: 12/10 10:00 시작, 끝나는 시각은 끝나면 알림)
-- [ ] db-1 TLS 설정 준비와 되돌리기 절차 (`db1_TLS_적용순서_초안.md`, 12/09 서버에서 실행 후 결과 반영)
+- [x] db-1 TLS 설정 준비와 되돌리기 절차 (`db1_TLS_적용순서_초안.md`, 12/09 서버에서 실행 후 결과 반영) (12/09 완료. 준비 단계(1장, 2-0 6·7번)는 서버에서 실행하고 결과를 초안에 반영. 되돌리기 절차는 초안 4장에 문서로 작성(#327 스크립트 기준)했고 실제 실행은 문제가 생길 때와 TLS-07(4주)에서 한다)
 - [x] **12/10 스크립트 PR** (요찬 TLS 코드 PR보다 **먼저** 병합. 12/07 #313·#314 리뷰에서 정함) (12/08 #327 병합)
   - `db-setup.sh`
     - pg_hba 단계 선택 옵션: 처음(2-1)은 web-1 줄 `host` 유지, 잠글 때(2-3)만 `hostssl`. 맨 아래 `reject` 두 줄은 항상 `host`.

@@ -199,8 +199,8 @@
 
 **12/10 실행 결과 (8~17번, 10:00 시작):**
 - 8번 첫 실행: SSL 켜기와 실제 TLS 지문 확인은 통과했지만, 마지막 pg_hba 쓰기에서 `FAIL: new pg_hba.conf had errors; previous file restored, not reloaded`로 멈췄다. 안전장치대로 이전 pg_hba를 되살렸고 reload하지 않아 사이트 영향은 없었다.
-  - 원인: `site-lib.sh`의 `hba_conf`가 칸 너비만 맞추고 칸 사이 공백을 따로 넣지 않아, `/32`까지 14글자 이상인 IP에서 주소와 `scram-sha-256`이 붙었다(PostgreSQL: invalid CIDR mask). 기존 시험은 짧은 IP만 써서 못 잡았다.
-  - 조치: 수정 PR(칸 사이 공백 항상 넣기, 주소 칸 18글자, 시험 B16~B18 추가, 전체 156건 통과, 실제 PostgreSQL 16 `pg_hba_file_rules` 오류 0건)을 병합한 뒤 고친 `site-lib.sh`를 6번 방법으로 db-1에 다시 넣고 같은 명령을 다시 실행해 `OK ... (DB_TLS=on)`.
+  - 원인: `site-lib.sh`의 `hba_conf`가 칸 너비만 맞추고 칸 사이 공백을 따로 넣지 않아, `/32`까지 13글자 이상인 IP에서(주소 칸 너비가 13이라 13글자면 공백이 하나도 남지 않음) 주소와 `scram-sha-256`이 붙었다(PostgreSQL: invalid CIDR mask). 기존 시험은 짧은 IP만 써서 못 잡았다.
+  - 조치: 수정 PR #378(칸 사이 공백 항상 넣기, 주소 칸 18글자, 시험 B16~B18 추가, 전체 156건 통과, 실제 PostgreSQL 16 `pg_hba_file_rules` 오류 0건)을 병합한 뒤 고친 `site-lib.sh`를 6번 방법으로 db-1에 다시 넣고 같은 명령을 다시 실행해 `OK ... (DB_TLS=on)`.
 - 10번 `web-setup.sh`: `OK`. 이름 풀림(`name OK`), `/etc/haven/tls/haven-ca.crt` root 644, 지문이 권혁민 님이 따로 보낸 값과 같음, `site.conf`에 DB 값 세 개. 끝에 나오는 배포 키 등록 안내는 매번 나오는 문구라 다시 등록하지 않았다.
 - 11번 같은 commit(`9c8d036`) 재배포: NOTE 없이 `OK`, `haven.env`에 `DB_HOST=db.haven.internal`·`DB_SSLMODE=verify-full`·`DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. `deploy.sh`는 12/09 두 번 배포로 이미 새 버전이라 한 번만 했다.
   - db-1 접속 로그: 이때 앱(TLS 코드 전)이 이미 `SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)`로 붙음(libpq 기본 prefer). 요청마다 연결을 닫아 `pg_stat_ssl`에는 안 보여서 로그로 확인했다.
@@ -329,7 +329,7 @@
 | `web-setup.sh` 재실행 때 기존 값 누락 | keep_or_die로 멈춤 (아무것도 안 바뀜). 대상: `CSRF_TRUSTED_ORIGINS`, `MAIL_FROM`, `DB_PRIVATE_IP`, `DB_CA_SHA256`, `NOTE_KEY_ACTIVE`·`VERSIONS` | 10번처럼 `site.conf`를 읽어서 실행한다. 멈춤 안내에 이전 값(IP 포함)이 찍히므로 화면을 기록에 붙이지 않는다 |
 | `web-setup.sh` 재실행 때 `REPO_URL`·`APP_SUBDIR` 누락 | 멈추지 않고 기본값으로 덮어씀 | 10번처럼 `site.conf`를 읽어서 실행하면 그대로 넘어간다 |
 | 8번 TLS 지문 확인 실패 | `PostgreSQL is not serving ... over TLS`로 멈춤 | 스크립트가 SSL 값을 되돌렸고 pg_hba는 그대로다. `journalctl -u postgresql@16-main`으로 원인 확인 뒤 다시 실행 |
-| 8·16번 새 pg_hba에 오류 (12/10 실제로 겪음) | `new pg_hba.conf had errors; previous file restored, not reloaded`로 멈춤. 이 단계는 SSL 확인 뒤라 SSL 값은 이미 적용돼 있다 | 이전 pg_hba라 접속은 그대로다. `pg_hba_file_rules`의 `error`로 원인 확인(12/10 원인은 칸 공백 버그, 수정 PR로 해결). 고친 스크립트를 넣고 같은 명령 다시 실행 |
+| 8·16번 새 pg_hba에 오류 (12/10 실제로 겪음) | `new pg_hba.conf had errors; previous file restored, not reloaded`로 멈춤. 이 단계는 SSL 확인 뒤라 SSL 값은 이미 적용돼 있다 | 이전 pg_hba라 접속은 그대로다. `pg_hba_file_rules`의 `error`로 원인 확인(12/10 원인은 칸 공백 버그, #378로 해결). 고친 스크립트를 넣고 같은 명령 다시 실행 |
 | `web-setup.sh`에서 CA 지문·CA:TRUE·IP 형식 불일치, hosts에 손으로 적은 같은 이름 | 바꾸기 전에 멈춤 | 권혁민 님 지문과 CA 파일을 다시 확인. 손으로 적은 hosts 줄은 지우고 다시 실행 |
 | `DB_HOST`는 IP인데 `DB_CA_SHA256`이 남아 있음 | `web-setup.sh`가 멈춤(IP로는 이름 검증이 반드시 실패) | 이름으로 쓰거나, 되돌릴 때는 4장 명령(`ALLOW_CLEAR=1`) |
 | 11번 배포에서 이름이 IP로 안 풀리거나 CA 지문이 다름 | `deploy.sh`가 멈춤 (nothing switched) | `getent hosts db.haven.internal`, CA 지문 확인 뒤 10번 다시 |

@@ -4,6 +4,22 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Length
+from django.db.models.lookups import GreaterThan
+
+# 보호 메모(심화 1-1, A-D1) 저장 묶음. 4개가 모두 NULL이면 "메모 없음"이다.
+NOTE_FIELDS = ("note_format_version", "note_key_version", "note_nonce", "note_ciphertext")
+
+
+def _note_all_or_none():
+    """4개 모두 NULL, 또는 모두 값이 있고 nonce·암호문 길이가 0보다 큼(명세 2.1, ENC-06·ENC-09)."""
+    empty = Q(**{f"{name}__isnull": True for name in NOTE_FIELDS})
+    filled = Q(
+        Q(**{f"{name}__isnull": False for name in NOTE_FIELDS}),
+        GreaterThan(Length("note_nonce"), 0),
+        GreaterThan(Length("note_ciphertext"), 0),
+    )
+    return empty | filled
 
 
 class Post(models.Model):
@@ -23,6 +39,13 @@ class Post(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # 보호 메모 암호문 묶음 (앱계약 "보호 메모"). 폼·검색·정렬·관리자 화면에 쓰지 않는다.
+    # 원문은 어디에도 저장하지 않는다. 읽기·쓰기는 posts.notes만 한다.
+    note_format_version = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
+    note_key_version = models.CharField(max_length=64, null=True, blank=True, editable=False)
+    note_nonce = models.BinaryField(null=True, blank=True, editable=False)
+    note_ciphertext = models.BinaryField(null=True, blank=True, editable=False)
+
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [
@@ -34,6 +57,7 @@ class Post(models.Model):
                 name="post_status_valid",
             ),
             models.CheckConstraint(condition=~Q(title=""), name="post_title_not_empty"),
+            models.CheckConstraint(condition=_note_all_or_none(), name="post_note_all_or_none"),
         ]
 
     def __str__(self):

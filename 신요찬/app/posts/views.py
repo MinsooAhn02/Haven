@@ -5,17 +5,22 @@
 - 권한이 없는 글과 없는 글은 모두 404.
 - 입력 검증 실패는 400, 성공한 POST는 302(PRG).
 - 첨부(3회차): 업로드·삭제는 owned_posts(), 다운로드는 readable_posts()와 ACTIVE 첨부만(명세 3.4).
+- 보호 메모(심화 1-1): 소유자의 작성·수정·상세에서만 다룬다. 소유자가 아니면 키 읽기·복호화를 부르지 않는다.
+  키·복호화 실패는 500 오류 화면(요청 ID를 context로 넘김)과 요청 로그 action(실패 범주)으로 처리한다.
 """
 from django.http import FileResponse, Http404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import attachments, services
+from config.request_log import mark
+
+from . import attachments, notes, services
 from .forms import AttachmentForm, PostForm, ShareForm
-from .models import Attachment, PostShare
+from .models import NOTE_FIELDS, Attachment, PostShare
 from .permissions import owned_posts, readable_posts, shared_posts
 
 PAGE_SIZE = 20
@@ -45,9 +50,19 @@ def post_create(request):
     if request.method == "POST":
         form = PostForm(request.POST)
         if form.is_valid():
-            post = form.save(commit=False)
-            post.owner = request.user
-            post.save()
+            note = form.cleaned_data["protected_note"]
+            try:
+                # 키는 트랜잭션 전에 준비한다. 못 읽으면 DB를 건드리지 않고 끝난다(ENC-09).
+                write_key = notes.prepare_write_key() if note is not None else None
+                with transaction.atomic():
+                    post = form.save(commit=False)
+                    post.owner = request.user
+                    post.save()  # 여기서 기록 id를 받는다(AAD에 필요, 명세 2.3)
+                    if note is not None:
+                        notes.seal_into(post, note, write_key)
+                        post.save(update_fields=NOTE_FIELDS)
+            except notes.NoteFailure as exc:
+                return _note_failure(request, exc)
             messages.success(request, "기록을 저장했습니다.")
             return redirect("posts:detail", pk=post.pk)
         return _render_form(request, form, "create", None, status=400)
@@ -61,9 +76,21 @@ def post_detail(request, pk):
     return _render_detail(request, post)
 
 
+def _note_failure(request, exc):
+    """보호 메모 키·복호화 실패: 실패 범주는 요청 로그 action에만, 화면에는 일반 오류와 요청 ID만."""
+    mark(request, exc.action)
+    context = {"request_id": getattr(request, "haven_request_id", None)}
+    return render(request, "500.html", context, status=500)
+
+
 def _render_detail(request, post, attachment_form=None, status=200):
     # is_owner가 거짓이면 공유받은 읽기 전용 화면이다(2회차 화면 계약 6장). 업로드 폼은 소유자에게만.
     is_owner = post.owner_id == request.user.pk
+    if is_owner:
+        try:
+            protected_note = notes.read_note(post, request.user)
+        except notes.NoteFailure as exc:
+            return _note_failure(request, exc)
     context = {
         "post": post,
         "is_owner": is_owner,
@@ -75,6 +102,9 @@ def _render_detail(request, post, attachment_form=None, status=200):
             "max_bytes_per_owner": attachments.MAX_BYTES_PER_OWNER,
         },
     }
+    if is_owner:
+        # 공유받은 사람 화면에는 이 키 자체를 넣지 않는다(앱계약 "보호 메모").
+        context["protected_note"] = protected_note
     return render(request, "posts/detail.html", context, status=status)
 
 
@@ -85,11 +115,26 @@ def post_edit(request, pk):
     if request.method == "POST":
         form = PostForm(request.POST, instance=post)
         if form.is_valid():
-            form.save()
+            # 제목·본문만 저장하고, 메모 칸이 요청에 있을 때만 메모 4개 열도 저장한다.
+            # 메모 칸이 없는 화면에서 저장해도 기존 메모가 지워지지 않고, 재암호화 결과도 덮어쓰지 않는다.
+            fields = ["title", "body", "updated_at"]
+            try:
+                if form.note_submitted:
+                    note = form.cleaned_data["protected_note"]
+                    write_key = notes.prepare_write_key() if note is not None else None
+                    notes.seal_into(post, note, write_key)
+                    fields += NOTE_FIELDS
+            except notes.NoteFailure as exc:
+                return _note_failure(request, exc)
+            form.save(commit=False).save(update_fields=fields)  # UPDATE 한 번이라 반쪽 저장이 없다
             messages.success(request, "기록을 수정했습니다.")
             return redirect("posts:detail", pk=post.pk)
         return _render_form(request, form, "edit", post, status=400)
-    return _render_form(request, PostForm(instance=post), "edit", post)
+    try:
+        note = notes.read_note(post, request.user)
+    except notes.NoteFailure as exc:
+        return _note_failure(request, exc)
+    return _render_form(request, PostForm(instance=post, initial={"protected_note": note}), "edit", post)
 
 
 @require_http_methods(["GET", "POST"])

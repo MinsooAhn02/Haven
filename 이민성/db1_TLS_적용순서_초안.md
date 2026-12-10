@@ -1,10 +1,10 @@
 # db-1 TLS 적용·되돌리기 순서 (초안)
 
-- 작성: 이민성 / 상태: 초안 (12/07), 12/08 갱신(1장 실행 결과, 2장을 #327 스크립트 기준 새 순서로)
+- 작성: 이민성 / 상태: 초안 (12/07), 12/08 갱신(1장 실행 결과, 2장을 #327 스크립트 기준 새 순서로), 12/10 갱신(2장·3장 18~20번 실행 결과)
 - 관련 결정: A-D5 (PKI), A-D6 (DB 연결)
 - 관련 시험: TLS-01, TLS-02, TLS-03, TLS-07, TLS-08
 - 12/07 리뷰 반영: 신요찬(적용 순서, TLS 코드 병합 시점, 되돌리기, web-1 확인 방법, 새 deploy.sh 선배포, TLS PR migration 없음), 권혁민(유효기간 확인, CA 지문·CSR 공개키 해시 대조, serverAuth·CA:FALSE 확인)
-- 1장은 12/08 db-1에서 실행했다(결과는 1장 끝). 2장은 12/09~10에 실행한 뒤 결과로 고친다.
+- 1장은 12/08 db-1에서 실행했다(결과는 1장 끝). 2장은 12/09~10, 3장 18~20번은 12/10에 실행했다(결과는 각 장 끝). 21번(만료 인증서)은 권혁민과 시각을 따로 정한다.
 - 0장 값은 12/07 오후 신요찬 님과 정했다.
 - 실제 IP, 인스턴스 ID, 인증서 일련번호는 이 문서와 기록에 적지 않는다. 명령의 `<...>`는 자리표시다.
 
@@ -197,6 +197,17 @@
     - 기대: 마지막 줄 `OK  db-setup: ... (DB_TLS=require)`.
 17. 앱 화면이 계속 정상인지 확인한다. 앱은 13번부터 TLS로 붙고 있어 끊기지 않아야 한다.
 
+**12/10 실행 결과 (8~17번, 10:00 시작):**
+- 8번 첫 실행: SSL 켜기와 실제 TLS 지문 확인은 통과했지만, 마지막 pg_hba 쓰기에서 `FAIL: new pg_hba.conf had errors; previous file restored, not reloaded`로 멈췄다. 안전장치대로 이전 pg_hba를 되살렸고 reload하지 않아 사이트 영향은 없었다.
+  - 원인: `site-lib.sh`의 `hba_conf`가 칸 너비만 맞추고 칸 사이 공백을 따로 넣지 않아, `/32`까지 14글자 이상인 IP에서 주소와 `scram-sha-256`이 붙었다(PostgreSQL: invalid CIDR mask). 기존 시험은 짧은 IP만 써서 못 잡았다.
+  - 조치: 수정 PR(칸 사이 공백 항상 넣기, 주소 칸 18글자, 시험 B16~B18 추가, 전체 156건 통과, 실제 PostgreSQL 16 `pg_hba_file_rules` 오류 0건)을 병합한 뒤 고친 `site-lib.sh`를 6번 방법으로 db-1에 다시 넣고 같은 명령을 다시 실행해 `OK ... (DB_TLS=on)`.
+- 10번 `web-setup.sh`: `OK`. 이름 풀림(`name OK`), `/etc/haven/tls/haven-ca.crt` root 644, 지문이 권혁민 님이 따로 보낸 값과 같음, `site.conf`에 DB 값 세 개. 끝에 나오는 배포 키 등록 안내는 매번 나오는 문구라 다시 등록하지 않았다.
+- 11번 같은 commit(`9c8d036`) 재배포: NOTE 없이 `OK`, `haven.env`에 `DB_HOST=db.haven.internal`·`DB_SSLMODE=verify-full`·`DB_SSLROOTCERT=/etc/haven/tls/haven-ca.crt`. `deploy.sh`는 12/09 두 번 배포로 이미 새 버전이라 한 번만 했다.
+  - db-1 접속 로그: 이때 앱(TLS 코드 전)이 이미 `SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384, bits=256)`로 붙음(libpq 기본 prefer). 요청마다 연결을 닫아 `pg_stat_ssl`에는 안 보여서 로그로 확인했다.
+- 12·13번: 신요찬 님 `makemigrations --check` 확인 뒤 #318 병합, 병합 commit `f5a9ac9`까지 앱 변경은 #318 커밋 하나이고 migration 없음 확인 → 배포 `No migrations to apply.` → `OK`.
+- 14번 TLS-01: `(True, 'TLSv1.3')`. 15번 사이트 로그인·글 목록 정상.
+- 16번 `DB_TLS=require`: `OK`. pg_hba에서 `haven_app`·`haven_owner` 두 줄이 `hostssl`, haven 계정의 `host` 줄 없음, 맨 아래 `host ... reject` 두 줄 그대로, `pg_hba_file_rules` 오류 0. 17번 사이트 정상(11:05).
+
 ## 3. 확인
 
 아래 명령은 14번과 같은 방식(`sudo -i` 뒤, 앱 폴더에서 `haven.env`를 읽고 haven 사용자로 실행)으로 돌린다.
@@ -241,6 +252,13 @@
     "
     ```
     기대: `PASS`. 끝나면 임시 CA 파일을 지운다.
+
+**12/10 실행 결과 (18~20번):** 세 개 모두 `PASS`(11:07~11:08, 출력은 PASS/FAIL만이라 IP 없음).
+- 18번 TLS-03 평문 거부: `PASS`
+- 19번 IP로 접속 시 이름 불일치: `PASS`
+- 20번 미신뢰 CA: `PASS`. 시험용 CA는 `CN = Haven Untrusted Test CA`, 지문이 우리 CA와 다른 것을 먼저 확인했고 시험 뒤 임시 파일을 지웠다.
+- 21번(만료 인증서)은 사이트가 잠깐 끊기는 시험이라 12/10에는 하지 않았다. 권혁민 님과 시각을 정해 따로 공지하고 한다.
+
 21. **TLS-02 만료**: db-1 서버 인증서를 권혁민 님이 발급한 **만료된 시험용 인증서**(같은 SAN)로 잠깐 바꿔 실패하는지 본다. 서비스가 잠깐 끊기므로 공지한 시각에 하고 바로 되돌린다(TLS-07과 같은 방식).
     1. 지금 인증서·키를 서버 안에 보관 → 만료 인증서로 교체 → reload
     2. web-1에서 두 가지로 확인한다(14번과 같은 방식으로 실행, IP는 출력하지 않는다). libpq 오류 문장에는 `certificate has expired`가 들어가지 않고 `certificate verify failed`만 나오므로(신요찬 #339 사전 시험), 접속 거부와 만료 이유를 따로 본다.
@@ -311,6 +329,7 @@
 | `web-setup.sh` 재실행 때 기존 값 누락 | keep_or_die로 멈춤 (아무것도 안 바뀜). 대상: `CSRF_TRUSTED_ORIGINS`, `MAIL_FROM`, `DB_PRIVATE_IP`, `DB_CA_SHA256`, `NOTE_KEY_ACTIVE`·`VERSIONS` | 10번처럼 `site.conf`를 읽어서 실행한다. 멈춤 안내에 이전 값(IP 포함)이 찍히므로 화면을 기록에 붙이지 않는다 |
 | `web-setup.sh` 재실행 때 `REPO_URL`·`APP_SUBDIR` 누락 | 멈추지 않고 기본값으로 덮어씀 | 10번처럼 `site.conf`를 읽어서 실행하면 그대로 넘어간다 |
 | 8번 TLS 지문 확인 실패 | `PostgreSQL is not serving ... over TLS`로 멈춤 | 스크립트가 SSL 값을 되돌렸고 pg_hba는 그대로다. `journalctl -u postgresql@16-main`으로 원인 확인 뒤 다시 실행 |
+| 8·16번 새 pg_hba에 오류 (12/10 실제로 겪음) | `new pg_hba.conf had errors; previous file restored, not reloaded`로 멈춤. 이 단계는 SSL 확인 뒤라 SSL 값은 이미 적용돼 있다 | 이전 pg_hba라 접속은 그대로다. `pg_hba_file_rules`의 `error`로 원인 확인(12/10 원인은 칸 공백 버그, 수정 PR로 해결). 고친 스크립트를 넣고 같은 명령 다시 실행 |
 | `web-setup.sh`에서 CA 지문·CA:TRUE·IP 형식 불일치, hosts에 손으로 적은 같은 이름 | 바꾸기 전에 멈춤 | 권혁민 님 지문과 CA 파일을 다시 확인. 손으로 적은 hosts 줄은 지우고 다시 실행 |
 | `DB_HOST`는 IP인데 `DB_CA_SHA256`이 남아 있음 | `web-setup.sh`가 멈춤(IP로는 이름 검증이 반드시 실패) | 이름으로 쓰거나, 되돌릴 때는 4장 명령(`ALLOW_CLEAR=1`) |
 | 11번 배포에서 이름이 IP로 안 풀리거나 CA 지문이 다름 | `deploy.sh`가 멈춤 (nothing switched) | `getent hosts db.haven.internal`, CA 지문 확인 뒤 10번 다시 |

@@ -52,20 +52,20 @@
     - 키 버전 변경은 "`site.conf` 변경 → `deploy.sh` 재실행"으로 반영. 배포가 실패해도 `haven.env`는 새 값으로 남는다.
   - 시험: 위 각 경우(정상, 둘 다 없음, 한쪽만, 형식 오류, 중복, ACTIVE 미포함, hosts 중복·IP 변경·IP 형식 오류)를 기존 `test-site-lib.sh`처럼 root·AWS 없이 돌릴 수 있게 추가.
 - [x] **12/10 적용** (`db1_TLS_적용순서_초안.md` 2장 2-1 → 2-2 → 2-3, 3장 TLS-01·02·03 확인) (12/10 10:00~11:08 완료. TLS-01 `(True, 'TLSv1.3')`, TLS-03 평문 거부·이름 불일치 거부·미신뢰 CA 거부 모두 PASS, 사이트 정상. 8번 첫 실행에서 pg_hba 칸 공백 버그를 발견해 수정 PR #378 병합 뒤 다시 적용. 결과는 초안 2장·3장 끝)
-- [ ] **TLS-02 만료 인증서 시험** (초안 3장 21번). 사이트가 잠깐 끊기므로 권혁민과 시각을 정해 공지하고 진행
-- [x] **12/10** 보호 메모 코드 배포(#326, 신요찬 제안대로 2주에서 당김) (12/10 14:11~14:18 완료. 배포 전 db-1 `backup.sh` OK(백업 시각 `20261210T051156Z`, 표 14개). 배포 commit `34d8405`, `f5a9ac9` 뒤 앱 변경은 #326뿐이고 migration은 `posts/0003_post_protected_note` 하나. `Applying posts.0003_post_protected_note... OK`, `showmigrations`에서 `[X] 0003`. TLS-01 `(True, 'TLSv1.3')` 유지, 사이트 로그인·목록·상세·새 글 정상. 키 전이라 `posts.W001` 경고(보호 메모 저장·조회만 `note_key_unavailable`)는 예상대로이고 화면에 메모 칸은 아직 없음)
-  - 되돌리기: 이전 commit `f5a9ac9`로 다시 배포(새 칸 4개가 null 허용이라 옛 코드가 그대로 동작, migration 역방향 불필요). 백업은 최후 수단
-- [ ] **12/11** 김보람 키 생성·IAM 적용 확인 뒤 키 환경값 반영: `site.conf`를 손으로 고치지 않고 `web-setup.sh`로 넣는다 — `(set -a && . /etc/haven/site.conf && set +a && NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 bash /srv/haven/current/안민수/server/web-setup.sh)` → 같은 commit으로 한 번 배포 → `haven.env`에 `HAVEN_NOTE_KEY_ACTIVE=v1`·`HAVEN_NOTE_KEY_VERSIONS=v1`·`HAVEN_NOTE_KEY_REGION` 세 줄, `posts.W001` 경고 사라짐 확인 → 신요찬 KEY-01 앱 쪽 확인·ENC-01·02 같이
-- [ ] #329(노푸른 보호 메모 화면) 병합·배포: 키 반영 뒤(키 전에 메모 칸이 보이면 저장 시 500). 노푸른 Ready·구민철 리뷰 확인 뒤
   - ~~스크립트 PR 병합 → 그 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`가 전환, 두 번째부터 새 `deploy.sh`) → `haven.env`에 `DB_SSL` 두 줄 확인 → 요찬 TLS 코드 PR 병합 → 배포~~ **[12/08 변경]**
   - 새 순서(12/08, #327 검사 기준, 결정표 A-D6 12/08 변경): (12/09) 두 번 배포 → db-1 `DB_TLS=on` → web-1 `web-setup.sh`로 이름·IP·CA → 한 번 더 배포해 `DB_SSL` 두 줄 확인 → 요찬 #318 병합·배포(TLS-01) → db-1 `DB_TLS=require`(TLS-03). 명령은 초안 2장(12/08 갱신)
   - 요찬 TLS PR 병합 직전 `makemigrations --check` 결과를 PR 댓글로 남기기로 함(요찬). 보호 메모 PR(migration 0003)은 12/10 전에 병합하지 않는다.
+- [ ] **TLS-02 만료 인증서 시험** (초안 3장 21번). 사이트가 잠깐 끊기므로 권혁민과 시각을 정해 공지하고 진행
+- [x] **12/10** 보호 메모 코드 배포(#326, 신요찬 제안대로 2주에서 당김) (12/10 14:11~14:18 완료. 배포 전 db-1 `backup.sh` OK(백업 시각 `20261210T051156Z`, 표 14개). 배포 commit `34d8405`, `f5a9ac9` 뒤 앱 변경은 #326뿐이고 migration은 `posts/0003_post_protected_note` 하나. `Applying posts.0003_post_protected_note... OK`, `showmigrations`에서 `[X] 0003`. TLS-01 `(True, 'TLSv1.3')` 유지, 사이트 로그인·목록·상세·새 글 정상. 키 전이라 `posts.W001` 경고(보호 메모 저장·조회만 `note_key_unavailable`)는 예상대로이고 화면에 메모 칸은 아직 없음)
+  - 되돌리기: 이전 commit `f5a9ac9`로 다시 배포(새 칸 4개가 null 허용이라 옛 코드가 그대로 동작, migration 역방향 불필요). 백업은 최후 수단
+- [ ] **12/11** 김보람 키 생성·IAM 적용 확인 뒤 키 환경값 반영: `site.conf`를 손으로 고치지 않고 web-1 root 셸(`sudo -i`)에서 `web-setup.sh`로 넣는다 — `(set -a && . /etc/haven/site.conf && set +a && NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 bash /srv/haven/current/안민수/server/web-setup.sh)` → 같은 commit으로 한 번 배포 → `haven.env`에 `HAVEN_NOTE_KEY_ACTIVE=v1`·`HAVEN_NOTE_KEY_VERSIONS=v1`·`HAVEN_NOTE_KEY_REGION` 세 줄, `posts.W001` 경고 사라짐 확인 → 신요찬 KEY-01 앱 쪽 확인(통과하면 #329)
+- [ ] #329(노푸른 보호 메모 화면) 병합·배포: 키 반영 뒤(키 전에 메모 칸이 보이면 저장 시 500). 노푸른 Ready·구민철 리뷰 확인 뒤. 병합·배포 뒤 신요찬 ENC-01·02(화면에서 메모 저장·조회 시험이라 메모 칸이 있어야 함, #381 신요찬 리뷰)
 - [ ] **12/10~11** `/haven/web`·`/haven/db` CloudWatch 로그 압축 보관 (A-D7)
 - [ ] 김보람 IAM Deny 적용 알림을 받으면 db-1에서 `backup.sh` 실행 확인 (KEY-02 기존 기능 영향). 날짜는 김보람이 정함(12/11 요청, 12/07 조장 댓글). 적용 전 정책 JSON을 남겨 달라고 요청
 
 ### 2주 · 12/14~12/18 · 필수 기능 통합·완료
 
-- [x] 서버에 `cryptography`·키·암호화 코드 배포 (12/16~17, 배포 전 백업, `pip` 설치가 있으므로 평일 09~21시 NAT 켜진 상태). DB 검증 TLS는 12/10에 1주로 당김 (12/10로 당겨 코드·migration 배포 완료, 1주 12/10 항목. 키 반영은 1주 12/11 항목)
+- [x] 서버에 `cryptography`·암호화 코드 배포 (12/16~17, 배포 전 백업, `pip` 설치가 있으므로 평일 09~21시 NAT 켜진 상태). DB 검증 TLS는 12/10에 1주로 당김 (12/10로 당겨 코드·migration 배포 완료, 1주 12/10 항목. 처음 줄의 "키" 배포는 이 체크에 넣지 않음: 키 반영은 1주 12/11 항목, 미완료)
 - [ ] `TLS-01`~`TLS-03`·`TLS-08`(검증 해제·평문 fallback 없음) 지원 (혁민) (12/10 TLS-01·TLS-03·미신뢰 CA 서버 확인 완료. 남은 것: TLS-02 만료 인증서, TLS-08 서버 확인 범위는 혁민과)
 - [ ] **12/14~16** `INT-04`의 DB·DEP·NET 재시험 (12/09 조장 결정, 노푸른 INT-04 PR 리뷰). 12/10 TLS·12/11 IAM 적용 뒤, INT-04(12/17~18) 전에 실행하고 시각·판정·가린 증거를 노푸른에게 넘긴다
   - 재시험: `DB-01`·`DB-02`·`DB-03`, `DEP-01`·`DEP-02`·`DEP-03`·`DEP-04`·`DEP-05`, `NET-03`·`NET-04`

@@ -23,3 +23,6 @@ urlpatterns = [
     path("admin/", include("adminpanel.urls")),
     path("healthz", healthz, name="healthz"),
 ]
+
+# 모든 500 오류 화면에 요청 ID를 넘긴다(S2, 노푸른 12/07). 예외 내용은 넘기지 않는다.
+handler500 = "config.errors.server_error"

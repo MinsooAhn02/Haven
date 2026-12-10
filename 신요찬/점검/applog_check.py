@@ -22,7 +22,9 @@ KST = timezone(timedelta(hours=9))
 FIELDS = ["ts", "request_id", "trace_id", "client_request_id", "run_id", "method", "path", "view",
           "action", "actor_id", "resource_id", "status", "result", "elapsed_ms"]
 SPECIAL_ACTIONS = {"login_success", "login_failure", "login_limited", "logout", "csrf_failure",
-                   "body_too_large", "bad_content_length"}
+                   "body_too_large", "bad_content_length",
+                   # 보호 메모 키·복호화 실패 범주(심화 1-1, posts.notes.ACTIONS)
+                   "note_key_unavailable", "note_key_unknown", "note_auth_failed", "note_format_unknown"}
 RE_TS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 RE_REQ = re.compile(r"[0-9a-f]{32}")
 RE_TRACE = re.compile(r"1-[0-9a-f]{8}-[0-9a-f]{24}")

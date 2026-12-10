@@ -12,6 +12,7 @@
   method, path      요청 메서드, 경로(쿼리 문자열 제외, 200자까지)
   view              URL 이름(예: posts:edit). 없는 주소는 null
   action            login_success / login_failure / login_limited / logout / csrf_failure / body_too_large / 그 외 view 이름
+                    보호 메모 실패: note_key_unavailable / note_key_unknown / note_auth_failed / note_format_unknown (500)
   actor_id          로그인 사용자 id, 비로그인은 null
   resource_id       대상 식별자(예: post:1, post:1/attachment:3, user:5). 경로 변수에서만 만든다
   status            응답 코드

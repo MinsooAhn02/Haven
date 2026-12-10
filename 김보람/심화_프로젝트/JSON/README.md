@@ -36,8 +36,24 @@
 - 백업용 KMS는 서울 S3 경유, 객체 ARN 암호화 컨텍스트(`encryption/*`), S3 Bucket Key 비활성화를 전제로 한다. 현재 앱 키 객체 전용이며 IAM·KMS 정책 JSON 보관 경로/권한은 별도 검토한다.
 - S3 정책은 단건 PutObject, 지정 KMS ARN 명시, If-None-Match 조건을 전제로 한다. 삭제 Deny는 관리자도 적용되므로 보존 종료 후 승인 및 정책 변경 절차가 필요하다. 수명 주기 자동 삭제 및 정책 변경 권한은 별도 점검한다.
 - 백업 담당자의 GetObjectVersion은 메타데이터 조회뿐 아니라 본문 조회 API에도 적용되므로 백업용 KMS Decrypt는 부여하지 않는다. 실제 기존 권한까지 합산하여 확인한다. 목록 조회 및 S3 버킷 설정·정책 변경 권한은 이 4개 정책의 범위 밖이다.
-- 실제 IAM 주체·버킷 이름·키 ARN, 설정 담당자 권한, KEY-08·09 분리 시험 환경은 미확정이다. 모든 정책 검토 및 승인 전 실행하지 않는다.
+- 실제 복구 IAM 주체·버킷 이름·키 ARN, 설정용 임시 정책의 세부 권한, KEY-08·09 분리 시험 환경은 미확정이다. 설정 담당자는 김보람으로 확정하였다. 모든 정책 검토 및 승인 전 실행하지 않는다.
 - 근거: [S3 조건부 쓰기](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html), [SSE-KMS 권한 및 암호화 컨텍스트](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html), [S3 작업 및 조건 키](https://docs.aws.amazon.com/service-authorization/latest/reference/list_s3.html), [SSM Overwrite 조건](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-policy-conditions.html).
+
+### 백업용 KMS·S3 설정 임시 권한 (12/09 승인)
+
+- 담당: 김보람 개인 IAM 사용자. 백업용 KMS 및 S3 버킷 생성·정책 설정을 담당한다. 비상 복구 및 최종 종료 담당은 기존대로 유지한다.
+- 승인된 백업 버킷과 백업용 KMS 키에 한정한 별도 임시 정책을 기존 IAM 정책과 분리하여 부여한다. 서울 리전·MFA 조건을 유지하고 12/21~24 백업 작업 직전 부여, 설정 및 확인 종료 후 회수한다.
+- 초기 KMS 키 정책의 `AllowBackupKeyAdministrator`에 직접 부여한 `kms:PutKeyPolicy`는 IAM 임시 정책 회수만으로 없어지지 않는다. 승인된 후속 키 정책 및 관리 주체를 확정하고 직접 허용 및 다른 정책 변경 권한도 회수·확인한다. 기존 운영·백업 권한 및 승인된 복구·종료 경로를 유지하고 정책 안전성 검사를 우회하지 않는다. 설정용 임시 정책의 세부 Action·이름, 부여·회수 주체 및 후속 키 정책은 적용 전 검토한다.
+- 실제 정책 변경·부여·회수는 미실행. 실제 값이 들어간 정책은 GitHub에 올리지 않는다.
+
+| 기록 항목 | 기록 내용 |
+|---|---|
+| 설정용 임시 정책 이름 | 미확정 (승인 후 기록) |
+| 부여 시각 (KST) | 미실행 |
+| 회수 시각 (KST) | 미실행 |
+| 회수 결과 | 미실행 — IAM 정책 분리 및 KMS·S3 정책 변경 권한 잔존 여부, 기존 권한 유지 확인 |
+
+근거: [PR #370 이민성님 승인](https://github.com/MinsooAhn02/Haven/pull/370#issuecomment-7547001686). 상세 절차는 [백업·복구 절차서 5장](../암호화_키_백업_복구_절차서.md)을 따른다.
 
 ### 백업·복구 정책 자리 표시자 치환
 

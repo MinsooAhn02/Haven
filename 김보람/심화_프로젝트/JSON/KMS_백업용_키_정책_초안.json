@@ -32,6 +32,27 @@
             }
         },
         {
+            "Sid": "AllowBackupKeyRecoveryAdministrator",
+            "Effect": "Allow",
+            "Principal": {
+                "AWS": "${RECOVERY_PRINCIPAL_ARN}"
+            },
+            "Action": [
+                "kms:DescribeKey",
+                "kms:GetKeyPolicy",
+                "kms:PutKeyPolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
             "Sid": "DenyServerRoles",
             "Effect": "Deny",
             "Principal": {

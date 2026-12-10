@@ -1,0 +1,77 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowApprovedBackupVersionRead",
+            "Effect": "Allow",
+            "Action": "s3:GetObjectVersion",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/${KEY_VERSION}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "s3:versionid": "${BACKUP_VERSION_ID}"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowBackupKeyDecrypt",
+            "Effect": "Allow",
+            "Action": "kms:Decrypt",
+            "Resource": "${BACKUP_KMS_ARN}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "kms:ViaService": "s3.ap-northeast-2.amazonaws.com",
+                    "kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/${KEY_VERSION}"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowRestoreParameter",
+            "Effect": "Allow",
+            "Action": "ssm:PutParameter",
+            "Resource": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/${KEY_VERSION}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "DenyParameterOverwrite",
+            "Effect": "Deny",
+            "Action": "ssm:PutParameter",
+            "Resource": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/*",
+            "Condition": {
+                "Bool": {
+                    "ssm:Overwrite": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowOperatingKeyEncrypt",
+            "Effect": "Allow",
+            "Action": "kms:Encrypt",
+            "Resource": "${OPERATING_KMS_ARN}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "kms:ViaService": "ssm.ap-northeast-2.amazonaws.com",
+                    "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/${KEY_VERSION}"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        }
+    ]
+}

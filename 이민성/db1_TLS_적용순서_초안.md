@@ -100,7 +100,15 @@
    - web-1에서도 `timedatectl`로 `System clock synchronized: yes`를 확인한다(db-1은 12/08 확인).
    - db-1에는 배포된 코드가 없어 `/root/setup/`에 붙여넣기로 넣는다(`docs/인수인계/03_서버배포_인계.md` "스크립트를 서버에 넣는 법"). `db-setup.sh`가 `site-lib.sh`를 읽으므로 세 파일이 같은 폴더에 있어야 한다.
      - 내 PC(main 최신)에서: `sha256sum 안민수/server/common.sh 안민수/server/site-lib.sh 안민수/server/db-setup.sh`
-     - db-1에서 `sudo -i` → `cd /root/setup` → 바뀐 파일(`site-lib.sh`는 새 파일, `db-setup.sh`는 #327로 바뀜)을 `cat > 파일 <<'EOF'`로 넣는다.
+     - db-1에서 `sudo -i` → `cd /root/setup` → 바뀐 파일(`site-lib.sh`는 새 파일, `db-setup.sh`는 #327로 바뀜)을 넣는다.
+     - ~~원문을 `cat > 파일 <<'EOF'`로 붙여 넣는다.~~ **[12/09 변경]** 원문을 그대로 붙여 넣으면 Session Manager 브라우저 터미널이 긴 한글 주석을 깨뜨려 sha256이 맞지 않았다(12/09 실제로 겪음). 그래서 PC에서 파일을 압축해 영문·숫자만으로 바꾼 붙여넣기 블록을 만들어 넣는다.
+       - PC(Git Bash, 저장소 맨 위)에서 블록 만들기:
+         ```
+         f=site-lib.sh; { echo "base64 -d <<'EOF' | gunzip > $f"; gzip -9 -n -c 안민수/server/$f | base64 -w 76; echo EOF; echo "sha256sum $f"; } > paste_$f.txt
+         ```
+         (`db-setup.sh`도 `f=db-setup.sh`로 같게)
+       - `paste_<파일>.txt`를 열어 전체 복사 → db-1 `/root/setup`에 붙여 넣기. 마지막 `sha256sum` 줄까지 함께 돈다. `paste_*.txt`는 저장소에 올리지 않고 끝나면 지운다.
+       - 파일마다 클립보드를 새로 복사했는지 확인한다(같은 내용을 두 번 넣으면 두 파일 sha256이 같게 나온다).
      - `sha256sum common.sh site-lib.sh db-setup.sh`가 PC 값과 모두 같아야 한다. `common.sh`가 다르면 그것도 다시 넣는다.
 7. **#327이 들어간 commit으로 두 번 배포** (web-1, 평일 09~21시)
    - 배포할 commit: main 최신 40자리. 지금 배포된 commit(`readlink /srv/haven/current`)과의 사이에 앱 코드·migration 변경이 없는지 먼저 본다(내 PC: `git log --oneline <배포된 commit>..origin/main -- 신요찬/app`이 비어 있어야 한다). #318·보호 메모 PR(migration 0003)은 아직 병합 전이어야 한다.
@@ -113,6 +121,13 @@
    - 두 번째 실행에서 `NOTE: DB TLS is not configured yet (DB_HOST is an IP)` 안내가 나와야 한다.
    - `haven.env` 기대: `HAVEN_NOTE_KEY_REGION`(값은 `site.conf`의 `AWS_REGION`) 한 줄만 새로 있고, `DB_SSL` 줄은 없다(키는 12/11 생성이라 `ACTIVE`·`VERSIONS` 줄도 없다).
    - 앱 화면(로그인, 글 조회)이 정상인지 본다.
+
+**12/09 실행 결과:** 6·7번을 실행했고 기대대로였다.
+- web-1 `timedatectl` synchronized yes
+- 배포 commit은 main `9c8d036`. 현재 배포와의 사이에 `신요찬/app` 변경 없음, PC `안민수/server`가 main과 같음
+- 첫 배포(옛 `deploy.sh`) OK, 두 번째 배포에서 `NOTE: DB TLS is not configured yet (DB_HOST is an IP)` 뒤 OK, 두 번 모두 migration 없음
+- `haven.env`: `HAVEN_NOTE_KEY_REGION` 한 줄만 늘고 `DB_SSL` 줄 없음. 사이트 로그인·글 조회 정상
+- db-1 `/root/setup`의 `common.sh`·`site-lib.sh`·`db-setup.sh` sha256이 PC와 같음(원문 붙여넣기가 깨져 6번의 base64 방법으로 다시 넣음)
 
 ### 2-1. db-1 SSL 켜기 (12/10, pg_hba는 아직 host)
 

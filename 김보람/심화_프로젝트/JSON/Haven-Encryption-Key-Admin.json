@@ -38,6 +38,20 @@
                     "aws:MultiFactorAuthPresent": "true"
                 }
             }
+        },
+        {
+            "Sid": "AllowHavenEncryptionPutParameter",
+            "Effect": "Allow",
+            "Action": "ssm:PutParameter",
+            "Resource": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/*",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
         }
     ]
 }

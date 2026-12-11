@@ -1,0 +1,30 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "DenyHavenEncryptionParameters",
+            "Effect": "Deny",
+            "Action": [
+                "ssm:GetParameter",
+                "ssm:GetParameters",
+                "ssm:GetParameterHistory"
+            ],
+            "Resource": [
+                "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/*",
+                "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption"
+            ]
+        },
+        {
+            "Sid": "DenyGetParametersByPath",
+            "Effect": "Deny",
+            "Action": "ssm:GetParametersByPath",
+            "Resource": "*"
+        },
+        {
+            "Sid": "DenyHavenKMSDecrypt",
+            "Effect": "Deny",
+            "Action": "kms:Decrypt",
+            "Resource": "arn:aws:kms:ap-northeast-2:${ACCOUNT_ID}:key/${KMS_KEY_ID}"
+        }
+    ]
+}

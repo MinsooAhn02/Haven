@@ -55,18 +55,19 @@
   - ~~스크립트 PR 병합 → 그 commit으로 **두 번** 배포(첫 번째는 옛 `deploy.sh`가 전환, 두 번째부터 새 `deploy.sh`) → `haven.env`에 `DB_SSL` 두 줄 확인 → 요찬 TLS 코드 PR 병합 → 배포~~ **[12/08 변경]**
   - 새 순서(12/08, #327 검사 기준, 결정표 A-D6 12/08 변경): (12/09) 두 번 배포 → db-1 `DB_TLS=on` → web-1 `web-setup.sh`로 이름·IP·CA → 한 번 더 배포해 `DB_SSL` 두 줄 확인 → 요찬 #318 병합·배포(TLS-01) → db-1 `DB_TLS=require`(TLS-03). 명령은 초안 2장(12/08 갱신)
   - 요찬 TLS PR 병합 직전 `makemigrations --check` 결과를 PR 댓글로 남기기로 함(요찬). 보호 메모 PR(migration 0003)은 12/10 전에 병합하지 않는다.
-- [ ] **TLS-02 만료 인증서 시험** (초안 3장 21번). 사이트가 잠깐 끊기므로 권혁민과 시각을 정해 공지하고 진행
+- [x] **TLS-02 만료 인증서 시험** (초안 3장 21번). 사이트가 잠깐 끊기므로 권혁민과 시각을 정해 공지하고 진행 (12/11 12:07~12:08 완료. 사전 확인: `server-expired.crt` 공개키 해시가 db-1 키와 같음, `openssl verify` error 10. 교체 → 앱 접속 `PASS`(`certificate verify failed`), openssl `Verify return code: 10 (certificate has expired)` → 원본 복구(해시 일치)·reload → TLS-01 `(True, 'TLSv1.3')`, `Verify return code: 0 (ok)`, 사이트 정상. 중단 약 47초, 시험용 인증서·원본 사본은 db-1에서 삭제. 판정·기록 권혁민)
 - [x] **12/10** 보호 메모 코드 배포(#326, 신요찬 제안대로 2주에서 당김) (12/10 14:11~14:18 완료. 배포 전 db-1 `backup.sh` OK(백업 시각 `20261210T051156Z`, 표 14개). 배포 commit `34d8405`, `f5a9ac9` 뒤 앱 변경은 #326뿐이고 migration은 `posts/0003_post_protected_note` 하나. `Applying posts.0003_post_protected_note... OK`, `showmigrations`에서 `[X] 0003`. TLS-01 `(True, 'TLSv1.3')` 유지, 사이트 로그인·목록·상세·새 글 정상. 키 전이라 `posts.W001` 경고(보호 메모 저장·조회만 `note_key_unavailable`)는 예상대로이고 화면에 메모 칸은 아직 없음)
   - 되돌리기: 이전 commit `f5a9ac9`로 다시 배포(새 칸 4개가 null 허용이라 옛 코드가 그대로 동작, migration 역방향 불필요). 백업은 최후 수단
-- [ ] **12/11** 김보람 키 생성·IAM 적용 확인 뒤 키 환경값 반영: `site.conf`를 손으로 고치지 않고 web-1 root 셸(`sudo -i`)에서 `web-setup.sh`로 넣는다 — `(set -a && . /etc/haven/site.conf && set +a && NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 bash /srv/haven/current/안민수/server/web-setup.sh)` → 같은 commit으로 한 번 배포 → `haven.env`에 `HAVEN_NOTE_KEY_ACTIVE=v1`·`HAVEN_NOTE_KEY_VERSIONS=v1`·`HAVEN_NOTE_KEY_REGION` 세 줄, `posts.W001` 경고 사라짐 확인 → 신요찬 KEY-01 앱 쪽 확인(통과하면 #329)
-- [ ] #329(노푸른 보호 메모 화면) 병합·배포: 키 반영 뒤(키 전에 메모 칸이 보이면 저장 시 500). 노푸른 Ready·구민철 리뷰 확인 뒤. 병합·배포 뒤 신요찬 ENC-01·02(화면에서 메모 저장·조회 시험이라 메모 칸이 있어야 함, #381 신요찬 리뷰)
-- [ ] **12/10~11** `/haven/web`·`/haven/db` CloudWatch 로그 압축 보관 (A-D7)
-- [ ] 김보람 IAM Deny 적용 알림을 받으면 db-1에서 `backup.sh` 실행 확인 (KEY-02 기존 기능 영향). 날짜는 김보람이 정함(12/11 요청, 12/07 조장 댓글). 적용 전 정책 JSON을 남겨 달라고 요청
+- [x] **12/11** 김보람 키 생성·IAM 적용 확인 뒤 키 환경값 반영: `site.conf`를 손으로 고치지 않고 web-1 root 셸(`sudo -i`)에서 `web-setup.sh`로 넣는다 — `(set -a && . /etc/haven/site.conf && set +a && NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 bash /srv/haven/current/안민수/server/web-setup.sh)` → 같은 commit으로 한 번 배포 → `haven.env`에 `HAVEN_NOTE_KEY_ACTIVE=v1`·`HAVEN_NOTE_KEY_VERSIONS=v1`·`HAVEN_NOTE_KEY_REGION` 세 줄, `posts.W001` 경고 사라짐 확인 → 신요찬 KEY-01 앱 쪽 확인(통과하면 #329) (12/11 11:00~11:02 완료. 김보람 Web 정책 적용·`/haven/encryption/v1` 등록(10:58) 뒤 `web-setup.sh` 반영, `34d8405` 재배포, migration 없음, `posts.W001` 없음, `haven.env` 세 줄 확인, 사이트 정상. 11:29 KEY-01 앱 쪽 확인 PASS(실행 이민성 web-1 root, 판정 신요찬: `SsmKeys`, `iam-role`, active v1, v1 키 32바이트). 김보람 시험 파라미터 삭제 완료)
+- [x] #329(노푸른 보호 메모 화면) 병합·배포: 키 반영 뒤(키 전에 메모 칸이 보이면 저장 시 500). 노푸른 Ready·구민철 리뷰 확인 뒤. 병합·배포 뒤 신요찬 ENC-01·02(화면에서 메모 저장·조회 시험이라 메모 칸이 있어야 함, #381 신요찬 리뷰) (12/11 완료. 노푸른 Ready·신요찬 Approve·구민철 지적 반영 확인, 김보람과 "키 백업(12/21~24, 준비되면 앞당김) 완료 전까지 가상 시험 메모만 저장" 합의 뒤 병합. 배포 전 db-1 `backup.sh` OK(`20261211T024400Z`, 표 14개). `9f93990` 배포, 변경은 화면 파일 3개·기록 1개로 migration 없음, 사이트 정상. ENC-01·ENC-02 PASS(12:25~12:42, 글 161, 실행 ID `enc02-1211-a`, 서버 명령 실행 이민성·판정 신요찬))
+- [x] **12/10~11** `/haven/web`·`/haven/db` CloudWatch 로그 압축 보관 (A-D7) (12/10 완료. 저장소 밖 PC `C:\haven-logs\20261210\`에 gzip과 `SHA256SUMS`로 보관: `/haven/db` 17,639줄(11/16~12/10), `/haven/web` 295,728줄(11/12~12/10). Git·메신저에는 올리지 않음)
+- [x] 김보람 IAM Deny 적용 알림을 받으면 db-1에서 `backup.sh` 실행 확인 (KEY-02 기존 기능 영향). 날짜는 김보람이 정함(12/11 요청, 12/07 조장 댓글). 적용 전 정책 JSON을 남겨 달라고 요청 (12/11 완료. 김보람 DB 역할 Deny 10:39 적용(기존 정책 4개 유지) 뒤 10:42 `backup.sh` OK(`20261211T014206Z`, 표 14개, 12/10과 같음). 변경 전 정책 JSON은 `김보람/심화_프로젝트/JSON/변경전_기존정책/`)
+- [x] **12/11** 김보람 KEY-01·02 접근 시험의 서버 명령 실행 (김보람 계정에 서버 접속 권한이 없어 대신 실행, 판정 김보람, 결과 #393) (12/11 14:07~14:33 완료. 계정 번호·ARN·키 값이 나오지 않게 출력만 줄여 실행: 사전 확인은 역할 이름·Type만, 거부 시험은 오류 코드·종료 상태만. 사전 확인 web-1 `haven-ec2-web-role`·db-1 `haven-ec2-ssm-role`, 자격 증명 출처 `iam-role`(첫 시도는 명령 오류로 가려진 키 끝자리가 찍혀 그 화면은 공유하지 않음). KEY-01: v1 정상 조회 exit=0(14:11경), 허용 경로 밖 암호문 조회 허용·복호화 `kms:Decrypt` 거부(14:21), KMS 직접 복호화 거부(14:22). KEY-02: db-1 개별·다중·이력·경로·상위 경로 조회 6개 모두 `AccessDeniedException`(14:19), KMS 직접 복호화 거부(14:23). 11개 PASS. 김보람 시험 파라미터 삭제·임시 정책 회수 뒤 SSM 새 세션, `backup.sh` OK(`20261211T053150Z`, 표 14개), 두 서버 CloudWatch 에이전트 active, 최근 30분 로그 `/haven/web` 200건 이상·`/haven/db` 12건, 사이트 정상(14:31~14:33). ViaService 단독 검증은 미실행)
 
 ### 2주 · 12/14~12/18 · 필수 기능 통합·완료
 
-- [x] 서버에 `cryptography`·암호화 코드 배포 (12/16~17, 배포 전 백업, `pip` 설치가 있으므로 평일 09~21시 NAT 켜진 상태). DB 검증 TLS는 12/10에 1주로 당김 (12/10로 당겨 코드·migration 배포 완료, 1주 12/10 항목. 처음 줄의 "키" 배포는 이 체크에 넣지 않음: 키 반영은 1주 12/11 항목, 미완료)
-- [ ] `TLS-01`~`TLS-03`·`TLS-08`(검증 해제·평문 fallback 없음) 지원 (혁민) (12/10 TLS-01·TLS-03·미신뢰 CA 서버 확인 완료. 남은 것: TLS-02 만료 인증서, TLS-08 서버 확인 범위는 혁민과)
+- [x] 서버에 `cryptography`·암호화 코드 배포 (12/16~17, 배포 전 백업, `pip` 설치가 있으므로 평일 09~21시 NAT 켜진 상태). DB 검증 TLS는 12/10에 1주로 당김 (12/10로 당겨 코드·migration 배포 완료, 1주 12/10 항목. 처음 줄의 "키" 배포는 이 체크에 넣지 않음: 키 반영은 1주 12/11 항목, 12/11 완료)
+- [x] `TLS-01`~`TLS-03`·`TLS-08`(검증 해제·평문 fallback 없음) 지원 (혁민) (12/10 TLS-01·TLS-03·미신뢰 CA 서버 확인 완료. 남은 것: TLS-02 만료 인증서, TLS-08 서버 확인 범위는 혁민과) (12/11 완료. TLS-02 만료 시험 뒤 권혁민 TLS-08 PASS 판정: 검증 해제 없음(12/10 web-1 env `verify-full`·CA 경로 + #318 자동 시험), 평문 fallback 없음(TLS-03 + 미신뢰 CA·이름 불일치·만료에서 앱 접속 실패), TLS-02 실패 유지. 권혁민 결과 PR)
 - [ ] **12/14~16** `INT-04`의 DB·DEP·NET 재시험 (12/09 조장 결정, 노푸른 INT-04 PR 리뷰). 12/10 TLS·12/11 IAM 적용 뒤, INT-04(12/17~18) 전에 실행하고 시각·판정·가린 증거를 노푸른에게 넘긴다
   - 재시험: `DB-01`·`DB-02`·`DB-03`, `DEP-01`·`DEP-02`·`DEP-03`·`DEP-04`·`DEP-05`, `NET-03`·`NET-04`
   - 이유: Web→DB가 이름·검증 TLS로 바뀜(DB-01·NET-03·DEP-04), pg_hba를 `hostssl`·reject로 다시 씀(DB-02·NET-04, 평문 거부는 TLS-03 결과와 연결), SSL을 켜면 DB 재시작에 인증서가 필요함(DB-03), 재부팅 뒤 web-1 hosts 줄·CA 유지 확인(DEP-02, A-D5 되돌릴 조건과 연결), web-setup이 nginx·systemd를 다시 씀(DEP-01·DEP-03), 환경값 추가(DEP-05 `check --deploy`·유출 없음)
@@ -99,15 +100,17 @@
 - [ ] 최종 구성도 완성, 산출물 취합, 최종 보고서
 - [ ] 1/11 발표 전 서버 재가동과 시연 화면 확인 (1/08(금) 점검 뒤 중지, 1/11(월) 아침 재가동. 12/31에 꺼 둔 상태. NAT와 서버 시작 순서, 접속·HTTPS·암호화 동작을 발표 전에 점검)
 - [ ] 1/11 발표
-- [ ] 1/08(금)까지 종료 전 마지막 `/haven/web`·`/haven/db` 로그 보관 (12/11 뒤 로그는 1/11부터 만료)
+- [ ] 1/08(금)까지 종료 전 마지막 `/haven/web`·`/haven/db` 로그 보관 (12/11 뒤 로그는 1/11부터 만료). 12/10과 같은 방식: PC Git Bash에서 `MSYS_NO_PATHCONV=1 aws logs filter-log-events --log-group-name /haven/<db 또는 web> --query 'events[].[timestamp,logStreamName,message]' --output text`로 받아 gzip, `SHA256SUMS`와 함께 `C:\haven-logs\20270108\`(저장소 밖)에 둔다
 
 ## 따로 챙길 일
 
 - [ ] 조장: PR 검토·병합, 현황판, 운영기록, 병합 뒤 결정표 확인·기록
 - [x] `check --deploy` W005·W021·HSTS 예외를 2027/01/11까지 연장 결정 (12/01. 앱계약 반영은 요찬)
-- [ ] 12/10~11 `/haven/web`·`/haven/db` 로그 압축 보관 (WAF 로그는 혁민)
+- [x] 12/10~11 `/haven/web`·`/haven/db` 로그 압축 보관 (WAF 로그는 혁민) (12/10 완료, 1주 항목 참고)
 - [ ] `destroy.sh`에 ALB·WAF 삭제 순서 반영 (1/11 전. 실제 삭제는 1/11 뒤 조장 확인 후)
 - [ ] 종료 절차에 KMS 키(운영용·백업용) 삭제 예약 반영 (보람 계획서·비용 문서 12/07. 2027/01/11 뒤 조장 확인 후 실행하고, 삭제 예약 전에 복구 필요 여부 확인. 자동 교체는 꺼 둠)
+- [ ] 김보람 IAM 관리용 사용자 최소 권한 JSON 리뷰 (12/11 합의: `sherlocked`는 시험용으로 유지하고 IAM 관리용 사용자를 새로 만든다. 루트는 이 사용자 생성 때 한 번만, MFA 등록·액세스 키 없음, 이후 IAM 정책 부여·회수는 이 사용자로만. 12/21~24 백업 키 설정용 임시 권한 부여 전까지 생성. 범위는 팀 사용자·`haven-*` 역할 대상 정책 조회·인라인 추가·삭제·관리형 연결·해제·`Haven-*` 정책 버전 관리, 자기 사용자 변경·관리자 정책 연결·사용자·액세스 키 생성은 Deny. IAM은 글로벌 서비스라 이 정책에는 서울 리전 조건을 넣지 않고 MFA 조건만 둔다(12/11 조장 정정). 배경: 12/11 김보람이 KEY-01 시험용 임시 정책을 루트로 부여·회수(개인 IAM 사용자에 권한 없음, MFA 사용), 기본 프로젝트 IAM 작업도 루트였음, #393)
+- [ ] 백업용 KMS 키 설정 뒤 후속 키 정책으로 김보람 직접 수정 권한 회수 (#377 12/10 합의, 12/21~24. `kms:PutKeyPolicy`는 이민성·계정 root 외 Deny, 정책 안전성 검사 우회 금지, 설정용 IAM 임시 정책은 별도 회수)
 
 ## 결정 기록
 

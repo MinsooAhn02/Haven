@@ -95,6 +95,48 @@
             }
         },
         {
+            "Sid": "AllowBoramBackupPolicyAttachment",
+            "Effect": "Allow",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy"
+            ],
+            "Resource": "arn:aws:iam::${ACCOUNT_ID}:user/boram",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                },
+                "ArnEquals": {
+                    "iam:PolicyARN": [
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "DenyBackupPolicyAttachmentOutsideBoram",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "NotResource": "arn:aws:iam::${ACCOUNT_ID}:user/boram",
+            "Condition": {
+                "ArnEquals": {
+                    "iam:PolicyARN": [
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                    ]
+                }
+            }
+        },
+        {
             "Sid": "AllowHavenPolicyRead",
             "Effect": "Allow",
             "Action": [
@@ -154,7 +196,10 @@
             "Condition": {
                 "ArnNotEquals": {
                     "iam:PolicyARN": [
-                        "${APPROVED_MANAGED_POLICY_ARN}"
+                        "${APPROVED_MANAGED_POLICY_ARN}",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
                     ]
                 }
             }
@@ -206,7 +251,10 @@
                 "iam:DeletePolicy"
             ],
             "Resource": [
-                "${IAM_MANAGER_POLICY_ARN}"
+                "${IAM_MANAGER_POLICY_ARN}",
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
             ]
         },
         {

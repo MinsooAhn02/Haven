@@ -43,20 +43,6 @@
                     "aws:MultiFactorAuthPresent": "true"
                 }
             }
-        },
-        {
-            "Sid": "AllowCheckBackupKeyRotation",
-            "Effect": "Allow",
-            "Action": "kms:GetKeyRotationStatus",
-            "Resource": "${BACKUP_KMS_ARN}",
-            "Condition": {
-                "StringEquals": {
-                    "aws:RequestedRegion": "ap-northeast-2"
-                },
-                "Bool": {
-                    "aws:MultiFactorAuthPresent": "true"
-                }
-            }
         }
     ]
 }

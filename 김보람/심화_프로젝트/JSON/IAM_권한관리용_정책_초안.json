@@ -63,12 +63,6 @@
             "Condition": {
                 "Bool": {
                     "aws:MultiFactorAuthPresent": "true"
-                },
-                "ArnEquals": {
-                    "iam:PermissionsBoundary": [
-                        "${APPROVED_USER_BOUNDARY_ARN}",
-                        "${APPROVED_ROLE_BOUNDARY_ARN}"
-                    ]
                 }
             }
         },
@@ -96,10 +90,6 @@
                 "ArnEquals": {
                     "iam:PolicyARN": [
                         "${APPROVED_MANAGED_POLICY_ARN}"
-                    ],
-                    "iam:PermissionsBoundary": [
-                        "${APPROVED_USER_BOUNDARY_ARN}",
-                        "${APPROVED_ROLE_BOUNDARY_ARN}"
                     ]
                 }
             }
@@ -170,6 +160,24 @@
             }
         },
         {
+            "Sid": "DenyAdministratorAndManagerPolicyAttachment",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "ArnEquals": {
+                    "iam:PolicyARN": [
+                        "arn:aws:iam::aws:policy/AdministratorAccess",
+                        "${IAM_MANAGER_POLICY_ARN}"
+                    ]
+                }
+            }
+        },
+        {
             "Sid": "DenyPrivilegeManagementChanges",
             "Effect": "Deny",
             "Action": [
@@ -198,8 +206,6 @@
                 "iam:DeletePolicy"
             ],
             "Resource": [
-                "${APPROVED_USER_BOUNDARY_ARN}",
-                "${APPROVED_ROLE_BOUNDARY_ARN}",
                 "${IAM_MANAGER_POLICY_ARN}"
             ]
         },

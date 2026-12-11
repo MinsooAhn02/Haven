@@ -150,6 +150,7 @@ hosts_render() {
 # hba_conf <off|on|require> <DB 이름> <web-1 IP> : db-setup.sh가 쓰는 pg_hba.conf 전체 (A-D6, TLS-03)
 #   off·on → web-1 두 계정 host 줄(평문·TLS 모두 받음). require → hostssl(TLS만). 나머지는 항상 reject.
 #   맨 아래 reject 두 줄은 TLS 여부와 상관없이 나머지를 막는 줄이라 항상 host 그대로다.
+# 칸 사이에는 항상 공백 하나를 따로 넣는다. 너비만 맞추면 긴 값(예: 10.99.99.99/32는 14글자)이 옆 칸과 붙는다(12/10 실서버에서 겪음).
 hba_conf() {
   local mode=${1-} db=${2-} web=${3-} t=host
   case $mode in off|on) t=host;; require) t=hostssl;; *) echo "FAIL: DB_TLS must be off, on or require: '$mode'" >&2; return 1;; esac
@@ -158,8 +159,8 @@ hba_conf() {
   printf '%s\n' \
     "# managed by 안민수/server/db-setup.sh — 손으로 고치지 말 것 (DB_TLS=$mode)" \
     "local  all       postgres                  peer" \
-    "$(printf '%-8s%-10s%-13s%-13s%s' "$t" "$db" haven_app "$web/32" scram-sha-256)" \
-    "$(printf '%-8s%-10s%-13s%-13s%s' "$t" "$db" haven_owner "$web/32" scram-sha-256)" \
+    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_app "$web/32" scram-sha-256)" \
+    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_owner "$web/32" scram-sha-256)" \
     "host   all       all          0.0.0.0/0    reject" \
     "host   all       all          ::/0         reject"
 }

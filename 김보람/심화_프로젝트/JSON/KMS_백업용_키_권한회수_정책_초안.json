@@ -1,0 +1,116 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "EnableIAMUserPermissions",
+            "Effect": "Allow",
+            "Principal": {
+                "AWS": "arn:aws:iam::${ACCOUNT_ID}:root"
+            },
+            "Action": "kms:*",
+            "Resource": "*"
+        },
+        {
+            "Sid": "AllowBackupKeyRecoveryAdministrator",
+            "Effect": "Allow",
+            "Principal": {
+                "AWS": "${RECOVERY_PRINCIPAL_ARN}"
+            },
+            "Action": [
+                "kms:DescribeKey",
+                "kms:GetKeyPolicy",
+                "kms:PutKeyPolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "DenyUnauthorizedKeyPolicyChanges",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "kms:PutKeyPolicy",
+            "Resource": "*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": [
+                        "${RECOVERY_PRINCIPAL_ARN}",
+                        "arn:aws:iam::${ACCOUNT_ID}:root"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "DenyServerRoles",
+            "Effect": "Deny",
+            "Principal": {
+                "AWS": [
+                    "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
+                    "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
+                ]
+            },
+            "Action": "kms:*",
+            "Resource": "*"
+        },
+        {
+            "Sid": "DenyUnapprovedKeyUsers",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt",
+                "kms:GenerateDataKey*",
+                "kms:ReEncrypt*"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": [
+                        "arn:aws:iam::${ACCOUNT_ID}:user/${ADMIN_USER}",
+                        "${RECOVERY_PRINCIPAL_ARN}"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "DenyUsageOutsideSeoulS3",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt",
+                "kms:GenerateDataKey*",
+                "kms:ReEncrypt*"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringNotEquals": {
+                    "kms:ViaService": "s3.ap-northeast-2.amazonaws.com"
+                }
+            }
+        },
+        {
+            "Sid": "DenyUsageOutsideBackupPath",
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt",
+                "kms:GenerateDataKey*",
+                "kms:ReEncrypt*"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "StringNotLike": {
+                    "kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/*"
+                }
+            }
+        }
+    ]
+}

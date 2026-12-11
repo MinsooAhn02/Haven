@@ -10,6 +10,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from config.db_tls import tls_options
+
 # manage.py가 있는 앱 루트 (현재 신요찬/app/, 통합 후 app/ 예정)
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -136,6 +138,10 @@ TEMPLATES = [
     },
 ]
 
+# TLS 검사에는 적힌 값 그대로(빈 값 = 적지 않음)를 넘기고, 접속에는 비었을 때 localhost를 쓴다.
+DB_HOST_SETTING = env_optional("DB_HOST")
+DB_HOST = DB_HOST_SETTING or "localhost"
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
@@ -144,8 +150,10 @@ DATABASES = {
         # 비우면 libpq가 pgpass 파일에서 읽는다(안민수/dev-db-setup.ps1 방식).
         # 비밀번호가 어디에도 없으면 DB 접속이 거부된다(SQLite 등으로 대체하지 않음).
         "PASSWORD": env_optional("DB_PASSWORD"),
-        "HOST": env_optional("DB_HOST", "localhost"),
+        "HOST": DB_HOST,
         "PORT": env_optional("DB_PORT", "5432"),
+        # 심화 TLS(A-D6, TLS-08): 로컬이 아닌 DB는 verify-full + CA 파일이 없으면 시작하지 않는다(config/db_tls.py).
+        "OPTIONS": tls_options(os.environ, DB_HOST_SETTING),
     }
 }
 

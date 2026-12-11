@@ -276,6 +276,19 @@ ALLOW_TLS_DOWNGRADE=yes hba_downgrade_ok on "$T/hba_locked" 2>/dev/null && bad "
 hba_downgrade_ok require "$T/hba_locked" 2>/dev/null && ok "B13 잠긴 뒤 require 다시 → 진행" || bad "B13"
 hba_downgrade_ok on "$T/hba_open" 2>/dev/null && ok "B14 안 잠긴 상태 on → 진행" || bad "B14"
 hba_downgrade_ok on "$T/none" 2>/dev/null && ok "B15 pg_hba 없음(첫 설치) → 진행" || bad "B15"
+# B16~B18: 칸 사이 공백 (12/10 실서버: 14글자 주소가 scram-sha-256과 붙어 PostgreSQL이 거부함)
+b16=ok
+for m in off on require; do
+  for ip in 10.0.0.7 10.99.99.99 192.168.100.200 255.255.255.255; do
+    out=$(hba_conf "$m" haven "$ip")
+    n=$(awk -v a="$ip/32" '$3 ~ /^haven_(app|owner)$/ && $4 == a && $5 == "scram-sha-256" && NF == 5' <<<"$out" | wc -l)
+    [[ $n == 2 ]] || { b16="$m $ip"; break 2; }
+  done
+done
+[[ $b16 == ok ]] && ok "B16 모드 3개 × IP 길이 4가지(최대 255.255.255.255/32): 두 계정 줄이 칸 5개로 정확히 나뉨" || bad "B16" "$b16"
+out=$(hba_conf require haven_long_db 255.255.255.255)
+[[ $(awk '$3 ~ /^haven_/ && $2 == "haven_long_db" && NF == 5' <<<"$out" | wc -l) == 2 ]] && ok "B17 DB 이름이 칸 너비보다 길어도 칸이 붙지 않음" || bad "B17" "$out"
+[[ $(grep -v '^#' <<<"$(hba_conf require haven 255.255.255.255)" | grep -c '[^ ]/32[^ ]') == 0 ]] && ok "B18 /32 뒤에 바로 글자가 붙은 줄 없음" || bad "B18"
 
 echo "── 사용 위치 (심화 12/10: 바꾸기 전에 검사하는지) ──"
 dl_note=$(line deploy.sh 'NOTE_LINES=$(note_key_env_lines'); dl_tls=$(line deploy.sh 'TLS_LINES=$(tls_env_lines')

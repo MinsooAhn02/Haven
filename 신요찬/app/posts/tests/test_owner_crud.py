@@ -30,7 +30,8 @@ class OwnerCrudTests(TestCase):
         self.assertTemplateUsed(res, "posts/form.html")
         self.assertEqual(res.context["mode"], "create")
         self.assertIsNone(res.context["post"])
-        self.assertEqual(list(res.context["form"].fields), ["title", "body"])
+        # 보호 메모(심화 1-1)는 폼 칸이고 note_* 암호문 열은 폼에 없다.
+        self.assertEqual(list(res.context["form"].fields), ["title", "body", "protected_note"])
 
     def test_list_is_own_posts_newest_first_20_per_page(self):
         for i in range(21):

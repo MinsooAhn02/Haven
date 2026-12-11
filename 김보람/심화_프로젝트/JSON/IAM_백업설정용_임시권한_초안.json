@@ -1,0 +1,62 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowCreateBackupBucket",
+            "Effect": "Allow",
+            "Action": "s3:CreateBucket",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "s3:LocationConstraint": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowBackupBucketConfiguration",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutBucketPublicAccessBlock",
+                "s3:GetBucketPublicAccessBlock",
+                "s3:PutBucketVersioning",
+                "s3:GetBucketVersioning",
+                "s3:PutEncryptionConfiguration",
+                "s3:GetEncryptionConfiguration",
+                "s3:PutBucketPolicy",
+                "s3:GetBucketPolicy",
+                "s3:GetBucketLocation",
+                "s3:GetBucketOwnershipControls",
+                "s3:GetBucketAcl",
+                "s3:GetLifecycleConfiguration"
+            ],
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "aws:ResourceAccount": "${ACCOUNT_ID}"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowCheckBackupKeyRotation",
+            "Effect": "Allow",
+            "Action": "kms:GetKeyRotationStatus",
+            "Resource": "${BACKUP_KMS_ARN}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        }
+    ]
+}

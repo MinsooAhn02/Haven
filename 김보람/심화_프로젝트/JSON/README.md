@@ -61,7 +61,7 @@
 - JSON 초안 작성 완료: 기존 `KMS_백업용_키_정책_초안.json`은 초기 정책으로 수정하여 김보람과 이민성 각각에게 `PutKeyPolicy`, `GetKeyPolicy`, `DescribeKey`를 서울·MFA 조건으로 직접 허용한다. 별도 후속 정책 파일 `KMS_백업용_키_권한회수_정책_초안.json`은 김보람의 초기 관리 Allow를 제거하고 `Principal: "*"`, `Action: "kms:PutKeyPolicy"`, `Effect: "Deny"`, `Resource: "*"`, `Condition: ArnNotEquals / aws:PrincipalArn`으로 이민성 IAM 사용자 ARN 및 계정 root ARN 외 주체를 거부하는 문장을 추가했다. 기존 `DenyServerRoles` 및 백업·복구 사용 제한은 두 정책 모두 유지한다. `${RECOVERY_PRINCIPAL_ARN}`은 이민성 IAM 사용자 ARN으로 확인 후 사용한다.
 - 두 JSON은 구문 검사 및 기존 거부 문장 동일 여부를 대조했다. 실제 이민성 IAM 사용자 ARN, 연결 정책, MFA 및 정책 안전성 검사 확인과 조장 승인 전 적용하지 않는다. 키 정책의 `Resource: "*"`는 해당 정책이 붙은 키를 의미한다. 두 정책은 한 번에 병합하여 적용하는 것이 아니라 초기 키 생성과 설정 후 회수 시 각각 적용한다. 설정용 IAM 임시 정책은 별도 회수한다. 실제 AWS 실행·권한 시험은 미실행이다.
 - 남는 위험: IAM 관리자에 의한 이민성 사용자 변경 가능성과 이민성님의 정책 수정·복구 역할 겸임. 이후 정책 변경은 김보람과 협의하고 CloudTrail `PutKeyPolicy` 기록으로 확인한다.
-- 종료 권한 검토안: A-D7 승인·백업 버킷 삭제 후 이민성님이 해당 백업용 키에 한정한 `kms:ScheduleKeyDeletion` 임시 권한(서울·MFA)으로 삭제 예약하고 회수하는 방식. 종료 담당·권한 부여 주체는 별도 승인한다.
+- 종료 권한 확정: A-D7 승인 및 백업 버킷 삭제 후 이민성님이 백업용 KMS 키 삭제 예약을 담당한다. 해당 키에 한정한 `kms:ScheduleKeyDeletion` 임시 권한(서울·MFA)을 부여하고 작업 완료 후 회수한다. 권한 부여 주체와 세부 정책은 종료 전 승인한다.
 - 실제 정책 변경·부여·회수는 미실행. 실제 값이 들어간 정책은 GitHub에 올리지 않는다.
 
 | 기록 항목 | 기록 내용 |

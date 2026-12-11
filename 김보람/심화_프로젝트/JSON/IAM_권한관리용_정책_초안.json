@@ -1,0 +1,224 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowIAMConsoleList",
+            "Effect": "Allow",
+            "Action": [
+                "iam:ListUsers",
+                "iam:ListRoles",
+                "iam:ListPolicies"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowHavenIdentityPolicyRead",
+            "Effect": "Allow",
+            "Action": [
+                "iam:GetUser",
+                "iam:GetRole",
+                "iam:ListUserPolicies",
+                "iam:GetUserPolicy",
+                "iam:ListAttachedUserPolicies",
+                "iam:ListRolePolicies",
+                "iam:GetRolePolicy",
+                "iam:ListAttachedRolePolicies"
+            ],
+            "Resource": [
+                "arn:aws:iam::${ACCOUNT_ID}:user/boram",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
+            ],
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowHavenInlinePolicyManagement",
+            "Effect": "Allow",
+            "Action": [
+                "iam:PutUserPolicy",
+                "iam:DeleteUserPolicy",
+                "iam:PutRolePolicy",
+                "iam:DeleteRolePolicy"
+            ],
+            "Resource": [
+                "arn:aws:iam::${ACCOUNT_ID}:user/boram",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
+            ],
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowApprovedManagedPolicyAttachment",
+            "Effect": "Allow",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy"
+            ],
+            "Resource": [
+                "arn:aws:iam::${ACCOUNT_ID}:user/boram",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
+                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
+                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
+            ],
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                },
+                "ArnEquals": {
+                    "iam:PolicyARN": [
+                        "${APPROVED_MANAGED_POLICY_ARN}"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "AllowHavenPolicyRead",
+            "Effect": "Allow",
+            "Action": [
+                "iam:GetPolicy",
+                "iam:GetPolicyVersion",
+                "iam:ListPolicyVersions",
+                "iam:ListEntitiesForPolicy"
+            ],
+            "Resource": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-*",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowApprovedPolicyVersionManagement",
+            "Effect": "Allow",
+            "Action": [
+                "iam:CreatePolicyVersion",
+                "iam:SetDefaultPolicyVersion",
+                "iam:DeletePolicyVersion"
+            ],
+            "Resource": "${APPROVED_MUTABLE_POLICY_ARN}",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "DenySelfPermissionChanges",
+            "Effect": "Deny",
+            "Action": [
+                "iam:PutUserPolicy",
+                "iam:DeleteUserPolicy",
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy",
+                "iam:UpdateUser",
+                "iam:DeleteUser",
+                "iam:PutUserPermissionsBoundary",
+                "iam:DeleteUserPermissionsBoundary",
+                "iam:AddUserToGroup",
+                "iam:RemoveUserFromGroup"
+            ],
+            "Resource": "arn:aws:iam::${ACCOUNT_ID}:user/boram-iam-manager"
+        },
+        {
+            "Sid": "DenyUnapprovedPolicyAttachment",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "ArnNotEquals": {
+                    "iam:PolicyARN": [
+                        "${APPROVED_MANAGED_POLICY_ARN}"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "DenyAdministratorAndManagerPolicyAttachment",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "Resource": "*",
+            "Condition": {
+                "ArnEquals": {
+                    "iam:PolicyARN": [
+                        "arn:aws:iam::aws:policy/AdministratorAccess",
+                        "${IAM_MANAGER_POLICY_ARN}"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "DenyPrivilegeManagementChanges",
+            "Effect": "Deny",
+            "Action": [
+                "iam:CreateUser",
+                "iam:CreateAccessKey",
+                "iam:CreateRole",
+                "iam:CreatePolicy",
+                "iam:CreateLoginProfile",
+                "iam:UpdateLoginProfile",
+                "iam:UpdateAssumeRolePolicy",
+                "iam:PutUserPermissionsBoundary",
+                "iam:DeleteUserPermissionsBoundary",
+                "iam:PutRolePermissionsBoundary",
+                "iam:DeleteRolePermissionsBoundary",
+                "iam:PassRole"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "DenyProtectedPolicyChanges",
+            "Effect": "Deny",
+            "Action": [
+                "iam:CreatePolicyVersion",
+                "iam:SetDefaultPolicyVersion",
+                "iam:DeletePolicyVersion",
+                "iam:DeletePolicy"
+            ],
+            "Resource": [
+                "${IAM_MANAGER_POLICY_ARN}"
+            ]
+        },
+        {
+            "Sid": "DenyIAMWithoutMFA",
+            "Effect": "Deny",
+            "Action": "iam:*",
+            "Resource": "*",
+            "Condition": {
+                "BoolIfExists": {
+                    "aws:MultiFactorAuthPresent": "false"
+                }
+            }
+        }
+    ]
+}

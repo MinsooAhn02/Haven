@@ -73,6 +73,36 @@ cert_sha256() {
   sha256_norm "${out#*=}"
 }
 
+# note_key_versions_keep <새 NOTE_KEY_VERSIONS> <site.conf> : 지금 site.conf에 있는 키 버전이 새 값에서 빠지면 멈춘다(12/14 mTLS PR 리뷰, 신요찬 지적).
+#   빠진 버전으로 암호화된 메모는 앱이 풀 수 없어 note_key_unknown(500)이 된다. 예: 키 교체 뒤(v1,v2)에 교체 전 값(v1)을 다시 넘김.
+#   버전을 더하는 것(v1 → v1,v2)과 ACTIVE만 바꾸는 것은 그대로 통과. 재암호화(note_rekey)를 끝내고 옛 버전을 일부러 뺄 때만 ALLOW_KEY_DROP=1.
+note_key_versions_keep() {
+  local new=${1-} conf=${2-} old="" v dropped="" list
+  [[ -f $conf ]] && old=$(sed -n 's/^NOTE_KEY_VERSIONS=//p' "$conf" | tail -n 1 | tr -d '\r')
+  [[ -z $old ]] && return 0
+  IFS=, read -r -a list <<<"$old"
+  for v in "${list[@]}"; do
+    [[ ",$new," == *",$v,"* ]] || dropped+="${dropped:+,}$v"
+  done
+  [[ -z $dropped ]] && return 0
+  [[ ${ALLOW_KEY_DROP:-} == 1 ]] && { echo "NOTE: dropping note key version(s) $dropped on purpose (ALLOW_KEY_DROP=1)" >&2; return 0; }
+  echo "FAIL: NOTE_KEY_VERSIONS was '$old' in $conf but '$new' drops $dropped. Memos encrypted with $dropped could not be read (500). Pass '$old' (or more), or ALLOW_KEY_DROP=1 after note_rekey" >&2
+  return 1
+}
+
+# single_ca_file <CA 파일> : CA 인증서 정확히 1개만 든 파일인지(db-1 ssl_ca_file, 12/14 권혁민 제안).
+#   여러 CA가 묶여 있으면 PostgreSQL은 그 모두가 서명한 클라이언트 인증서를 믿는다. 개인키가 섞여 있어도 거부.
+single_ca_file() {
+  local f=${1-} n
+  [[ -f $f && -r $f ]] || { echo "FAIL: cannot read CA file: '$f'" >&2; return 1; }
+  grep -q 'PRIVATE KEY' "$f" && { echo "FAIL: $f contains a private key. Only the public CA certificate goes on servers" >&2; return 1; }
+  # PEM 덩어리(BEGIN 줄)를 종류 상관없이 센다. TRUSTED CERTIFICATE·X509 CRL 같은 다른 덩어리도 PostgreSQL이 같이 읽는다.
+  n=$(grep -c -- '^-----BEGIN ' "$f")
+  [[ $n == 1 ]] || { echo "FAIL: $f must hold exactly one PEM block (now $n). A bundle would trust every CA in it" >&2; return 1; }
+  tr -d '\r' < "$f" | grep -qx -- '-----BEGIN CERTIFICATE-----' || { echo "FAIL: $f is not a plain PEM certificate (-----BEGIN CERTIFICATE-----)" >&2; return 1; }
+  openssl x509 -in "$f" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' || { echo "FAIL: $f is not a CA certificate (CA:TRUE missing)" >&2; return 1; }
+}
+
 # note_key_env_lines <ACTIVE> <VERSIONS> <REGION>   (앱계약 1.2·10.5, A-D3)
 #   REGION 줄은 항상 쓴다. ACTIVE·VERSIONS가 둘 다 비면 두 줄은 쓰지 않는다(키 생성 전, 앱은 경고만).
 #   한쪽만 있음·버전 형식 아님(v + 0으로 시작하지 않는 숫자)·목록 중복·ACTIVE가 목록에 없음이면 아무것도 출력하지 않고 실패.

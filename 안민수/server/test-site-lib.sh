@@ -483,6 +483,54 @@ hba_downgrade_ok mtls "$T/hba_mtls" 2>/dev/null && ok "B25 mtls 다시 → 진�
 hba_downgrade_ok mtls "$T/hba_locked" 2>/dev/null && ok "B26 require → mtls 올리기 → 진행" || bad "B26"
 hba_downgrade_ok require "$T/hba_locked" 2>/dev/null && ok "B27 require 상태에서 require 다시 → 진행(기존 동작 유지)" || bad "B27"
 
+echo "── 키 버전 빠짐 방지(note_key_versions_keep)·CA 파일 1개(single_ca_file), 12/14 PR 리뷰 ──"
+nk() {  # nk <이름> <site.conf의 VERSIONS 또는 -(줄 없음)> <새 값> <ok|fail> [ALLOW_KEY_DROP 값]
+  local name=$1 old=$2 new=$3 want=$4 allow=${5-} rc
+  if [[ $old == - ]]; then printf 'DB_HOST=x\n' > "$T/nk.conf"; else printf 'DB_HOST=x\nNOTE_KEY_VERSIONS=%s\r\n' "$old" > "$T/nk.conf"; fi
+  ALLOW_KEY_DROP=$allow note_key_versions_keep "$new" "$T/nk.conf" 2>"$T/err"; rc=$?
+  if [[ $want == ok ]]; then (( rc == 0 )) && ok "$name" || bad "$name" "$(cat "$T/err")"
+  else (( rc != 0 )) && grep -q 'FAIL' "$T/err" && ok "$name" || bad "$name (should fail)" "rc=$rc"; fi
+}
+nk "NK1 site.conf에 키 줄 없음 → 통과(처음 설정)" - v1 ok
+nk "NK2 같은 값 다시 → 통과" v1 v1 ok
+nk "NK3 키 교체 v1 → v1,v2 → 통과" v1 v1,v2 ok
+nk "NK4 교체 뒤(v1,v2)에 교체 전 값(v1) → 멈춤(v2 메모 500 방지)" v1,v2 v1 fail
+nk "NK5 v1,v2 → v2(옛 버전 정리)도 ALLOW_KEY_DROP 없이는 멈춤" v1,v2 v2 fail
+nk "NK6 v1,v2 → v2 + ALLOW_KEY_DROP=1 → 통과(note_rekey 뒤)" v1,v2 v2 ok 1
+nk "NK7 순서만 바뀜 v1,v2 → v2,v1 → 통과" v1,v2 v2,v1 ok
+nk "NK8 v1,v2 → 빈 값(ALLOW_CLEAR로 지우기)도 키 버전이 빠지므로 멈춤" v1,v2 "" fail
+nk "NK9 v1 → v10(이름이 v1로 시작해도 다른 버전) → 멈춤" v1 v10 fail
+nk "NK10 v12 → v1,v2 (v1·v2가 v12의 일부여도 빠진 것으로 봄) → 멈춤" v12 v1,v2 fail
+nk "NK11 ALLOW_KEY_DROP=yes 같은 다른 값 → 허용 안 함" v1,v2 v1 fail yes
+printf 'NOTE_KEY_VERSIONS=v1\nNOTE_KEY_VERSIONS=v1,v2\n' > "$T/nk2.conf"
+note_key_versions_keep v1 "$T/nk2.conf" 2>/dev/null && bad "NK12 같은 이름 줄이 여럿이면 마지막 줄 기준 → v2 빠짐 멈춤" || ok "NK12 같은 이름 줄이 여럿이면 마지막 줄 기준 → v2 빠짐 멈춤"
+
+sca() {  # sca <이름> <파일> <ok|fail>
+  if [[ $3 == ok ]]; then single_ca_file "$2" 2>"$T/err" && ok "$1" || bad "$1" "$(cat "$T/err")"
+  else single_ca_file "$2" 2>"$T/err" && bad "$1 (should fail)" || { grep -q FAIL "$T/err" && ok "$1" || bad "$1 (no FAIL message)"; }; fi
+}
+cat "$T/ca.crt" "$T/other.crt" > "$T/bundle.crt"
+cat "$T/ca.crt" "$T/ca.key" > "$T/ca_with_key.crt"
+sca "CA1 우리 CA 1개 → 통과" "$T/ca.crt" ok
+sca "CA2 CA 2개 묶음 → 멈춤(묶음의 모든 CA를 믿게 됨)" "$T/bundle.crt" fail
+sca "CA3 CA 인증서 + CA 개인키가 섞인 파일 → 멈춤" "$T/ca_with_key.crt" fail
+sca "CA4 CA가 아닌 인증서(클라이언트 인증서) → 멈춤" "$M/haven_app.crt" fail
+sca "CA5 인증서가 아닌 파일 → 멈춤" "$T/junk.crt" fail
+sca "CA6 파일 없음 → 멈춤" "$T/none.crt" fail
+{ cat "$T/ca.crt"; openssl x509 -in "$T/other.crt" -trustout; } > "$T/bundle_trusted.crt"
+sca "CA7 CA + TRUSTED CERTIFICATE 형식 다른 CA → 멈춤(BEGIN 줄 종류 상관없이 셈)" "$T/bundle_trusted.crt" fail
+openssl x509 -in "$T/ca.crt" -trustout > "$T/trusted_only.crt"
+sca "CA8 TRUSTED CERTIFICATE 형식 1개 → 멈춤(평범한 인증서만)" "$T/trusted_only.crt" fail
+tr -d '\r' < "$T/ca.crt" | sed 's/$/\r/' > "$T/ca_crlf.crt"
+sca "CA9 CRLF로 저장된 CA 1개 → 통과(윈도우에서 옮겨도 PostgreSQL은 읽음)" "$T/ca_crlf.crt" ok
+nk "NK13 site.conf 값에 * 가 있어도 파일 이름으로 펼치지 않음" 'v1,*' v1 fail
+ws_nk=$(line web-setup.sh 'note_key_versions_keep "$NOTE_KEY_VERSIONS" /etc/haven/site.conf')
+[[ -n $ws_nk && $ws_nk -lt $ws_apt && $ws_nk -lt $(line web-setup.sh 'cat > /etc/haven/site.conf') ]] \
+  && ok "S31 web-setup.sh: 키 버전 빠짐 검사가 설치·site.conf 쓰기 전" || bad "S31" "$ws_nk"
+db_sca=$(line db-setup.sh 'single_ca_file "$SSL_CA"')
+[[ -n $db_sca && $db_sca -lt $(line db-setup.sh 'ALTER SYSTEM SET ssl_ca_file') && $db_sca -lt $(line db-setup.sh 'OWNER_PW=$(secret db/owner_password)') ]] \
+  && ok "S32 db-setup.sh: mtls CA 파일 1개 검사가 비밀값·설정 바꾸기 전" || bad "S32" "$db_sca"
+
 echo "── 사용 위치 (3주 mTLS) ──"
 dl_mt=$(line deploy.sh 'MTLS_LINES=$(mtls_env_lines')
 [[ -n $dl_mt && $dl_mt -gt $(line deploy.sh 'TLS_LINES=$(tls_env_lines') && $dl_mt -lt $dl_write ]] \

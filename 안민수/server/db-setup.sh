@@ -46,7 +46,7 @@ fi
 if [[ $DB_TLS == mtls ]]; then
   [[ -f $SSL_CA ]] || die "$SSL_CA must exist (the CA certificate from 권혁민, same as web-1's haven-ca.crt)"
   [[ $(stat -c '%U' "$SSL_CA") == postgres || $(stat -c '%a' "$SSL_CA") == 644 ]] || die "$SSL_CA must be readable by postgres (owner postgres or mode 644)"
-  openssl x509 -in "$SSL_CA" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' || die "$SSL_CA is not a CA certificate (CA:TRUE missing)"
+  single_ca_file "$SSL_CA" || die "stopped before changing anything"
   openssl verify -CAfile "$SSL_CA" "$SSL_CRT" >/dev/null 2>&1 || die "$SSL_CRT is not signed by $SSL_CA (wrong CA file)"
 fi
 

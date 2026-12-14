@@ -5,6 +5,8 @@
 #        DB_CA_SHA256=<권혁민이 따로 보낸 CA 지문> DB_CA_FILE=<받은 CA 공개 인증서 경로(처음·교체 때만)>
 #        → CA를 /etc/haven/tls/haven-ca.crt에 두고, /etc/hosts에 이름 한 줄을 넣는다.
 #   보호 메모 키(A-D3, 키를 만든 뒤): NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 (교체 중에는 v2 / v1,v2)
+#        지금 site.conf의 NOTE_KEY_VERSIONS에 있던 버전을 빼면 멈춘다(그 버전 메모가 500). note_rekey 뒤 일부러 뺄 때만 ALLOW_KEY_DROP=1
+#        키 교체를 되돌릴 때(v1,v2 → v1)도 같다: v2로 저장된 메모가 없을 때만 ALLOW_KEY_DROP=1로 되돌린다
 #   mTLS(3주, A-D6 12/08 변경): DB_MTLS=1 → /etc/haven/tls의 haven_app·haven_owner 인증서 한 쌍씩을 점검하고 site.conf에 남긴다.
 #        인증서(.crt)는 먼저 root:haven 644로 넣어 둔다(키는 web-1에서 만들어 haven:600으로 이미 있음). 끄려면 DB_MTLS=0
 #        (db-1을 먼저 DB_TLS=require로 되돌린 뒤. 순서는 이민성/심화TODO.md 3주 mTLS)
@@ -35,6 +37,7 @@ for k in DB_PRIVATE_IP DB_CA_SHA256 NOTE_KEY_ACTIVE NOTE_KEY_VERSIONS DB_MTLS; d
   keep_or_die "$k" "${!k}" /etc/haven/site.conf || die "stopped before changing anything"
 done
 note_key_env_lines "$NOTE_KEY_ACTIVE" "$NOTE_KEY_VERSIONS" "$AWS_REGION" >/dev/null || die "stopped before changing anything"
+note_key_versions_keep "$NOTE_KEY_VERSIONS" /etc/haven/site.conf || die "stopped before changing anything"
 [[ -z $DB_PRIVATE_IP ]] || is_ipv4 "$DB_PRIVATE_IP" || die "DB_PRIVATE_IP is not an IPv4 address: $DB_PRIVATE_IP"
 if [[ -n $DB_CA_SHA256 ]]; then
   DB_CA_SHA256=$(sha256_norm "$DB_CA_SHA256") || die "stopped before changing anything"

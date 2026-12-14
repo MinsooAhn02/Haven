@@ -89,6 +89,11 @@
   - [x] PR 리뷰(권혁민·신요찬)·병합 — 12/15까지 (12/14 #417 병합)
   - [ ] 12/16 적용(키 교체 다음): `web-setup.sh` `DB_MTLS=1` → `deploy.sh` 두 번 → db-1에 CA를 `/etc/postgresql/tls/haven-ca.crt`로 배치 → `db-setup.sh` `DB_TLS=mtls` → `DB-01`·`DB-02`·`NET-03`·`NET-04` 재확인. 단계 사이 백업·사이트 확인 → 12/14 리뷰 반영: mTLS 때 `web-setup.sh`에 키 교체 뒤 값 `NOTE_KEY_ACTIVE=v2 NOTE_KEY_VERSIONS=v1,v2 DB_MTLS=1`을 함께 넘긴다(교체 전 값을 넘기면 v2 메모가 500, 신요찬). 같은 PR에 키 버전이 빠지면 멈추는 검사(`ALLOW_KEY_DROP=1`일 때만 허용)와 db-1 CA 파일 인증서 1개 검사(권혁민 제안) 추가
   - [ ] 권혁민: TLS-05 시험용(만료·다른 CA) 인증서를 `haven_app` CSR로 발급, 만료 알림 대상 추가(12/17~18 만료 알림 작업 때) → 시험용 인증서 12/14 받음(만료: 우리 CA, 11/01~11/15 / 미신뢰: 임시 시험 CA, 12/21 11:25(한국 시간)까지 유효 → TLS-05는 12/21 전에). 둘 다 공개키가 web-1 `haven_app` 키와 같음 확인. 운영 폴더(`/etc/haven/tls`)에는 넣지 않음. 만료 알림 대상 추가는 남음
+  - [x] 12/14 TLS-04·TLS-05 서버 시험 스크립트 병합(`이민성/서버시험/tls04_05_web1.sh`, 로컬 PostgreSQL 16 시험 PASS 18/0). 12/16 mTLS 뒤 web-1에서 실행, 시험용 인증서는 `/root/tls05`에 넣었다가 끝나면 삭제
+- [ ] 보호 메모 키 교체 v1 → v2 (A-D4 #410, `note_rekey` #424) — **날짜: 12/16, mTLS보다 먼저**
+  - [x] 12/14 김보람 SSM `/haven/encryption/v2` 등록(14:21, 운영용 KMS 키, ACTIVE·VERSIONS 그대로). web-1 역할로 복호화 성공(SecureString, 파라미터 버전 1)·길이 44자 확인(키 값은 출력하지 않음)
+  - [ ] 12/15 v2 백업(김보람과, 계획서 7.2). 그 전까지 12/16 시험은 가상 메모만
+  - [ ] 12/16: main으로 `deploy.sh` 두 번 → ① `NOTE_KEY_VERSIONS=v1,v2 NOTE_KEY_ACTIVE=v1` → `note_rekey --check` → ② `NOTE_KEY_ACTIVE=v2` → `backup.sh` → `--apply` → `--verify` (앱계약 10.6, 신요찬 실행 안내)
 - [ ] 도전 과업 반영 배포 — **날짜: 12/16~18** (12/14 조정)
 - [ ] 만료 알림을 web-1에서 실행 (DB 역할에는 메일 발송 권한이 없음) — **날짜: 12/17~18** (12/14 조정)
 - [ ] 기존 ALB·ACM HTTPS 증거 정리 (접속 화면, 인증서 유효성) — **날짜: 12/17~18** (12/14 조정)

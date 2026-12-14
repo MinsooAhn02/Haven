@@ -53,6 +53,11 @@ if [[ -n $TLS_LINES ]]; then
 else
   is_local_db_host "$DB_HOST" || echo "NOTE: DB TLS is not configured yet (DB_HOST is an IP). haven.env gets no DB_SSL* lines"
 fi
+# mTLS(3주, A-D6 12/08 변경): site.conf의 DB_MTLS=1이면 두 계정 클라이언트 인증서를 모두 점검하고, haven.env에는 haven_app 한 쌍을 쓴다.
+# 한 쌍이라도 틀리면(없음·키 권한·CN·clientAuth·만료·짝·우리 CA 서명) 바꾸기 전에 멈춘다. 빈 값·0이면 지금처럼 비밀번호만.
+TLS_DIR=/etc/haven/tls
+MTLS_LINES=$(mtls_env_lines "${DB_MTLS:-}" "$([[ -n $TLS_LINES ]] && echo 1 || echo 0)" "$TLS_DIR" "$TLS_DIR/haven-ca.crt") \
+  || die "DB client certificates are not ready (nothing switched). See: 이민성/심화TODO.md 3주 mTLS"
 umask 027
 cat > /etc/haven/haven.env.new <<EOF
 DJANGO_SECRET_KEY=$SECRET_KEY
@@ -68,15 +73,19 @@ DJANGO_HTTPS=$HTTPS_ON
 $MAIL_LINES
 $NOTE_LINES
 $TLS_LINES
+$MTLS_LINES
 EOF
 chgrp haven /etc/haven/haven.env.new && mv /etc/haven/haven.env.new /etc/haven/haven.env
 umask 022
 
 # 4) migrate는 haven_owner로(haven_app은 테이블을 만들 수 없다). 앱 계정 접속은 check로 확인.
 # 비밀번호는 셸 변수 → 환경으로만 넘긴다(명령 인자에 남지 않게).
+# mTLS가 켜져 있으면 인증서 한 쌍도 그 계정의 것으로 덮어쓴다. 안 그러면 owner가 app 인증서로 붙어 CN이 달라 거부된다.
 manage() {  # manage <db 계정> <비밀번호> <manage.py 인자...>
   local u=$1 p=$2; shift 2
-  (cd "$R/$APP_SUBDIR" && set -a && source /etc/haven/haven.env && DB_USER=$u && DB_PASSWORD=$p && set +a \
+  [[ $u =~ ^haven_(app|owner)$ ]] || die "manage: unknown DB user $u"
+  (cd "$R/$APP_SUBDIR" && set -a && source /etc/haven/haven.env && DB_USER=$u && DB_PASSWORD=$p \
+    && { [[ -z $MTLS_LINES ]] || { DB_SSLCERT=$TLS_DIR/$u.crt && DB_SSLKEY=$TLS_DIR/$u.key; }; } && set +a \
     && runuser -u haven -- "$H/venv/bin/python" manage.py "$@")
 }
 manage haven_owner "$OWNER_PW" migrate --noinput || die "migrate failed (nothing switched)"

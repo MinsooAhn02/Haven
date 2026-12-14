@@ -7,7 +7,11 @@
 #   DB_TLS=off     (기본) SSL 설정은 건드리지 않고 web-1 두 계정을 host(평문·TLS 모두)로 허용
 #   DB_TLS=on      SSL을 켠다(인증서 /etc/postgresql/tls/server.crt·key, TLS 1.2 이상). pg_hba는 아직 host 그대로(2-1)
 #   DB_TLS=require SSL을 켜고 web-1 두 계정을 hostssl(TLS만)로 잠근다(2-3). 평문 접속은 맨 아래 reject로 거부
-#   이미 hostssl로 잠긴 뒤 off·on으로 다시 돌리면 멈춘다(평문 허용으로 실수로 되돌림 방지). 되돌리기(TLS-07)는 ALLOW_TLS_DOWNGRADE=1.
+#   DB_TLS=mtls    require에 더해 비밀번호와 클라이언트 인증서를 같이 요구한다(3주, A-D6 12/08 변경).
+#                  클라이언트 인증서를 확인할 CA로 /etc/postgresql/tls/haven-ca.crt를 ssl_ca_file에 넣는다.
+#                  web-1에 인증서를 먼저 배포(web-setup.sh DB_MTLS=1 → deploy.sh)한 뒤에 실행한다. 거꾸로 하면 앱이 접속하지 못한다.
+#   이미 hostssl로 잠긴 뒤 off·on으로, clientcert로 잠긴 뒤 off·on·require로 다시 돌리면 멈춘다(실수로 되돌림 방지).
+#   되돌리기(TLS-07 등)는 ALLOW_TLS_DOWNGRADE=1.
 #   SSL은 reload로 켜지만 인증서가 잘못되면 PostgreSQL은 예전 설정을 계속 쓰면서도 SHOW ssl은 on으로 보인다.
 #   그래서 실제 TLS 연결로 받은 인증서 지문을 파일과 비교하고, 맞을 때만 pg_hba를 잠근다.
 source "$(dirname "$0")/common.sh"
@@ -18,7 +22,7 @@ LISTEN_IP="${LISTEN_IP:-$(hostname -I | awk '{print $1}')}"
 DB_NAME="${DB_NAME:-haven}"
 DB_TLS="${DB_TLS:-off}"
 TLS_NAME="${TLS_NAME:-db.haven.internal}"
-TLS_DIR=/etc/postgresql/tls; SSL_CRT=$TLS_DIR/server.crt; SSL_KEY=$TLS_DIR/server.key
+TLS_DIR=/etc/postgresql/tls; SSL_CRT=$TLS_DIR/server.crt; SSL_KEY=$TLS_DIR/server.key; SSL_CA=$TLS_DIR/haven-ca.crt
 CONF=/etc/postgresql/16/main
 is_ipv4 "$WEB_IP" || die "WEB_IP must be an IPv4 address: $WEB_IP"
 is_ipv4 "$LISTEN_IP" || die "LISTEN_IP must be an IPv4 address: $LISTEN_IP"
@@ -37,6 +41,13 @@ if [[ $DB_TLS != off ]]; then
     || die "$SSL_CRT has no SAN DNS:$TLS_NAME"
   openssl x509 -in "$SSL_CRT" -noout -ext extendedKeyUsage 2>/dev/null | grep -q 'TLS Web Server Authentication' \
     || die "$SSL_CRT is not a server certificate (extendedKeyUsage serverAuth missing)"
+fi
+# mTLS: 클라이언트 인증서를 확인할 CA. 서버 인증서를 서명한 바로 그 CA여야 한다(다른 CA를 넣으면 아무 인증서나 믿게 된다).
+if [[ $DB_TLS == mtls ]]; then
+  [[ -f $SSL_CA ]] || die "$SSL_CA must exist (the CA certificate from 권혁민, same as web-1's haven-ca.crt)"
+  [[ $(stat -c '%U' "$SSL_CA") == postgres || $(stat -c '%a' "$SSL_CA") == 644 ]] || die "$SSL_CA must be readable by postgres (owner postgres or mode 644)"
+  openssl x509 -in "$SSL_CA" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' || die "$SSL_CA is not a CA certificate (CA:TRUE missing)"
+  openssl verify -CAfile "$SSL_CA" "$SSL_CRT" >/dev/null 2>&1 || die "$SSL_CRT is not signed by $SSL_CA (wrong CA file)"
 fi
 
 # Ubuntu AMI에는 aws CLI가 없다(web-setup.sh와 같은 방식으로 설치). 시험의 가짜 aws가 이 빈틈을 가렸었다.
@@ -90,6 +101,11 @@ ALTER SYSTEM SET ssl_cert_file = :'crt';
 ALTER SYSTEM SET ssl_key_file = :'key';
 ALTER SYSTEM SET ssl_min_protocol_version = 'TLSv1.2';
 SQL
+  if [[ $DB_TLS == mtls ]]; then
+    psql_su -v ca="$SSL_CA" -d postgres <<'SQL'
+ALTER SYSTEM SET ssl_ca_file = :'ca';
+SQL
+  fi
 fi
 # listen_addresses는 재시작해야 적용된다: 값이 바뀔 때만 재시작, 아니면 reload(SSL 값은 reload로 적용된다).
 if [[ $(psql_su -c "SHOW listen_addresses") != "$LISTEN_IP" ]]; then
@@ -101,12 +117,18 @@ fi
 [[ $(psql_su -c "SHOW listen_addresses") == "$LISTEN_IP" ]] || die "listen_addresses not applied"
 if [[ $DB_TLS != off ]]; then
   sleep 1
-  live=$(timeout 10 openssl s_client -starttls postgres -connect "$LISTEN_IP:5432" </dev/null 2>/dev/null \
-           | openssl x509 -noout -fingerprint -sha256 2>/dev/null) || live=""
+  hs=$(timeout 10 openssl s_client -starttls postgres -connect "$LISTEN_IP:5432" </dev/null 2>/dev/null) || true
+  live=$(openssl x509 -noout -fingerprint -sha256 2>/dev/null <<<"$hs") || live=""
   if [[ -z $live || $(sha256_norm "${live#*=}") != $(cert_sha256 "$SSL_CRT") ]]; then
     cp -p "$DATA_DIR/postgresql.auto.conf.prev" "$DATA_DIR/postgresql.auto.conf"
     psql_su -c "SELECT pg_reload_conf()" >/dev/null
     die "PostgreSQL is not serving $SSL_CRT over TLS (check: journalctl -u postgresql@16-main). SSL settings restored, pg_hba not changed"
+  fi
+  # mtls: CA가 실제로 올라왔는지(경로가 틀려도 SHOW는 새 값). 안 올라왔으면 잠그지 않는다(잠그면 web-1 접속이 모두 거부됨).
+  if [[ $DB_TLS == mtls ]] && ! tls_asks_ca "$hs" "$SSL_CA"; then
+    cp -p "$DATA_DIR/postgresql.auto.conf.prev" "$DATA_DIR/postgresql.auto.conf"
+    psql_su -c "SELECT pg_reload_conf()" >/dev/null
+    die "PostgreSQL did not load $SSL_CA as ssl_ca_file (check: journalctl -u postgresql@16-main). SSL settings restored, pg_hba not changed"
   fi
 fi
 

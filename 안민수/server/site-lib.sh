@@ -147,30 +147,113 @@ hosts_render() {
   printf '%s%s %s %s\n' "$out" "$ip" "$name" "$HOSTS_MARK"
 }
 
-# hba_conf <off|on|require> <DB 이름> <web-1 IP> : db-setup.sh가 쓰는 pg_hba.conf 전체 (A-D6, TLS-03)
+# hba_conf <off|on|require|mtls> <DB 이름> <web-1 IP> : db-setup.sh가 쓰는 pg_hba.conf 전체 (A-D6, TLS-03)
 #   off·on → web-1 두 계정 host 줄(평문·TLS 모두 받음). require → hostssl(TLS만). 나머지는 항상 reject.
+#   mtls(3주, A-D6 12/08 변경) → hostssl + 비밀번호(scram)에 clientcert=verify-full을 더한다.
+#     map 없이 쓰므로 클라이언트 인증서 CN이 DB 사용자 이름(haven_app·haven_owner)과 같아야 한다.
 #   맨 아래 reject 두 줄은 TLS 여부와 상관없이 나머지를 막는 줄이라 항상 host 그대로다.
 # 칸 사이에는 항상 공백 하나를 따로 넣는다. 너비만 맞추면 긴 값(예: 10.99.99.99/32는 14글자)이 옆 칸과 붙는다(12/10 실서버에서 겪음).
 hba_conf() {
-  local mode=${1-} db=${2-} web=${3-} t=host
-  case $mode in off|on) t=host;; require) t=hostssl;; *) echo "FAIL: DB_TLS must be off, on or require: '$mode'" >&2; return 1;; esac
+  local mode=${1-} db=${2-} web=${3-} t=host auth=scram-sha-256
+  case $mode in
+    off|on) t=host;;
+    require) t=hostssl;;
+    mtls) t=hostssl; auth="scram-sha-256 clientcert=verify-full";;
+    *) echo "FAIL: DB_TLS must be off, on, require or mtls: '$mode'" >&2; return 1;;
+  esac
   [[ $db =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "FAIL: bad DB name: '$db'" >&2; return 1; }
   is_ipv4 "$web" || { echo "FAIL: WEB_IP must be an IPv4 address: '$web'" >&2; return 1; }
   printf '%s\n' \
     "# managed by 안민수/server/db-setup.sh — 손으로 고치지 말 것 (DB_TLS=$mode)" \
     "local  all       postgres                  peer" \
-    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_app "$web/32" scram-sha-256)" \
-    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_owner "$web/32" scram-sha-256)" \
+    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_app "$web/32" "$auth")" \
+    "$(printf '%-7s %-9s %-12s %-18s %s' "$t" "$db" haven_owner "$web/32" "$auth")" \
     "host   all       all          0.0.0.0/0    reject" \
     "host   all       all          ::/0         reject"
 }
-# hba_downgrade_ok <요청 모드> <지금 pg_hba 파일> : 이미 hostssl로 잠긴 DB를 실수로 평문 허용으로 되돌리지 않게 한다.
+# hba_downgrade_ok <요청 모드> <지금 pg_hba 파일> : 이미 잠근 단계를 실수로 풀지 않게 한다.
+#   hostssl로 잠긴 DB를 off·on(평문 허용)으로, clientcert로 잠긴 DB를 off·on·require(인증서 없이 허용)로 되돌리면 멈춘다.
 #   되돌리기(TLS-07)처럼 일부러 풀 때는 ALLOW_TLS_DOWNGRADE=1.
 hba_downgrade_ok() {
   local mode=${1-} file=${2-}
-  [[ $mode == require ]] && return 0
-  [[ -f $file ]] && grep -q '^hostssl' "$file" || return 0
+  [[ $mode == mtls ]] && return 0
+  [[ -f $file ]] || return 0
   [[ ${ALLOW_TLS_DOWNGRADE:-} == 1 ]] && return 0
+  if grep -q '^hostssl.*clientcert=verify-full' "$file"; then
+    echo "FAIL: $file already requires client certificates (clientcert=verify-full). DB_TLS=$mode would allow connections without them. Use DB_TLS=mtls, or ALLOW_TLS_DOWNGRADE=1 to roll back on purpose" >&2
+    return 1
+  fi
+  [[ $mode == require ]] && return 0
+  grep -q '^hostssl' "$file" || return 0
   echo "FAIL: $file already requires TLS (hostssl). DB_TLS=$mode would allow plaintext again. Use DB_TLS=require, or ALLOW_TLS_DOWNGRADE=1 to roll back on purpose" >&2
   return 1
+}
+
+# tls_asks_ca <s_client 출력> <CA 파일> : PostgreSQL이 클라이언트 인증서용 CA를 실제로 올렸는지 본다(db-setup.sh DB_TLS=mtls).
+#   ssl_ca_file 경로가 틀려 다시 읽기에 실패해도 SHOW ssl_ca_file은 새 값으로 보이고 pg_hba도 오류가 나지 않는다.
+#   그대로 clientcert로 잠그면 모든 접속이 거부된다. 실제로 CA가 올라와 있으면 TLS 연결 때
+#   "Acceptable client certificate CA names" 아래에 그 CA 이름을 보내므로, 그 줄이 있는지로 확인한다(12/14 PostgreSQL 16에서 확인).
+tls_asks_ca() {
+  local hs=${1-} ca=${2-} subj
+  subj=$(openssl x509 -in "$ca" -noout -subject 2>/dev/null) || return 1
+  subj=${subj#subject=}; subj=${subj# }
+  [[ -n $subj ]] || return 1
+  grep -q '^Acceptable client certificate CA names$' <<<"$hs" && grep -qxF "$subj" <<<"$hs"
+}
+
+# ── 3주 mTLS(A-D6 12/08 변경): web-1 클라이언트 인증서 ──
+# 계정마다 한 쌍(파일 이름 = CN = DB 사용자 이름): /etc/haven/tls/haven_app.crt·.key, haven_owner.crt·.key.
+# 키는 web-1에서 만들었고 밖으로 나가지 않는다(A-D5). 인증서는 권혁민이 우리 CA로 서명한 공개 파일.
+
+# readable_by <파일> <사용자> : 권한 비트로 그 사용자가 읽을 수 있는지 본다(점검은 root로 돌지만 앱은 haven으로 읽으므로 -r로는 부족).
+readable_by() {
+  local f=${1-} u=${2-} fo fg m g
+  read -r fo fg m < <(stat -c '%U %G %a' "$f" 2>/dev/null) || return 1
+  m=$(( 8#$m ))
+  [[ $fo == "$u" ]] && { (( m & 8#400 )); return; }
+  for g in $(id -Gn "$u" 2>/dev/null); do [[ $g == "$fg" ]] && { (( m & 8#040 )); return; }; done
+  (( m & 8#004 ))
+}
+
+# client_cert_check <인증서> <키> <DB 사용자> <CA 파일> [키 소유자, 기본 haven]
+#   쓰기 전에 한 쌍을 점검한다. 하나라도 틀리면 이유를 stderr에 쓰고 실패(아무것도 출력하지 않음).
+#   - 인증서·CA는 <소유자>(haven)가 읽을 수 있음, 키는 <소유자>:600 (앱이 haven으로 읽고, 다른 사용자는 못 읽음)
+#   - 인증서 CN이 DB 사용자 이름과 정확히 같음(map 없이 clientcert=verify-full이 CN과 사용자 이름을 비교)
+#   - 용도에 clientAuth, CA 인증서가 아님, 지금 유효(만료·아직 아님 모두 거부)
+#   - 인증서와 키가 짝(공개키 같음), 우리 CA로 서명됨(openssl verify)
+client_cert_check() {
+  local crt=${1-} key=${2-} user=${3-} ca=${4-} owner=${5:-haven} cn
+  [[ $user =~ ^haven_(app|owner)$ ]] || { echo "FAIL: client certificate user must be haven_app or haven_owner: '$user'" >&2; return 1; }
+  [[ -f $crt && -r $crt ]] || { echo "FAIL: cannot read client certificate: $crt" >&2; return 1; }
+  [[ -f $key && -r $key ]] || { echo "FAIL: cannot read client key: $key" >&2; return 1; }
+  [[ -f $ca && -r $ca ]] || { echo "FAIL: cannot read CA file: $ca" >&2; return 1; }
+  local f; for f in "$crt" "$ca"; do
+    readable_by "$f" "$owner" || { echo "FAIL: $f must be readable by $owner (the app reads it; now $(stat -c '%U:%G %a' "$f" 2>/dev/null))" >&2; return 1; }
+  done
+  [[ $(stat -c '%U:%a' "$key" 2>/dev/null) == "$owner:600" ]] || { echo "FAIL: $key must be owned by $owner with mode 600 (now $(stat -c '%U:%a' "$key" 2>/dev/null))" >&2; return 1; }
+  cn=$(openssl x509 -in "$crt" -noout -subject -nameopt RFC2253 2>/dev/null) || { echo "FAIL: not a PEM certificate: $crt" >&2; return 1; }
+  [[ $cn == "subject=CN=$user" ]] || { echo "FAIL: $crt subject must be exactly CN=$user (now '${cn#subject=}')" >&2; return 1; }
+  openssl x509 -in "$crt" -noout -ext extendedKeyUsage 2>/dev/null | grep -q 'TLS Web Client Authentication' \
+    || { echo "FAIL: $crt is not a client certificate (extendedKeyUsage clientAuth missing)" >&2; return 1; }
+  openssl x509 -in "$crt" -noout -ext basicConstraints 2>/dev/null | grep -q 'CA:TRUE' \
+    && { echo "FAIL: $crt is a CA certificate (CA:TRUE), not a client certificate" >&2; return 1; }
+  [[ $(openssl x509 -in "$crt" -noout -pubkey 2>/dev/null | sha256sum) == $(openssl pkey -in "$key" -pubout 2>/dev/null | sha256sum) ]] \
+    || { echo "FAIL: $crt does not match $key (different public key)" >&2; return 1; }
+  openssl verify -CAfile "$ca" -purpose sslclient "$crt" >/dev/null 2>&1 \
+    || { echo "FAIL: $crt is not valid now or not signed by $ca: $(openssl verify -CAfile "$ca" -purpose sslclient "$crt" 2>&1 | grep -m1 -o 'error [0-9]*.*')" >&2; return 1; }
+}
+
+# mtls_env_lines <DB_MTLS> <TLS 켜짐 1|0> <인증서 폴더> <CA 파일> [키 소유자]   (앱계약 1.2, A-D6)
+#   DB_MTLS 빈 값·0 → 아무것도 쓰지 않음(지금처럼 비밀번호만)
+#   DB_MTLS=1       → DB TLS(verify-full)가 켜져 있어야 하고, 두 계정 인증서가 모두 맞아야 haven_app 한 쌍 두 줄 출력.
+#                     haven_owner 쌍은 deploy.sh manage()가 migrate 때 덮어써 쓴다(새 환경값 이름은 만들지 않음, 신요찬 #330).
+#   그 밖의 값·TLS 꺼짐·한 쌍이라도 틀림 → 아무것도 출력하지 않고 실패.
+mtls_env_lines() {
+  local on=${1-} tls=${2-} dir=${3-} ca=${4-} owner=${5:-haven} u
+  case $on in ''|0) return 0;; 1) ;; *) echo "FAIL: DB_MTLS must be 1, 0 or empty: '$on'" >&2; return 1;; esac
+  [[ $tls == 1 ]] || { echo "FAIL: DB_MTLS=1 needs DB TLS (DB_HOST=db.haven.internal with DB_CA_SHA256)" >&2; return 1; }
+  for u in haven_app haven_owner; do
+    client_cert_check "$dir/$u.crt" "$dir/$u.key" "$u" "$ca" "$owner" || return 1
+  done
+  printf 'DB_SSLCERT=%s\nDB_SSLKEY=%s\n' "$dir/haven_app.crt" "$dir/haven_app.key"
 }

@@ -342,6 +342,191 @@ r2=$(render2 db.haven.internal "$FP" 10.0.0.5 v1 v1 10.0.0.5)
 [[ $(render2 10.0.0.5 "" "" v1 "" "") == FAILED ]] && ok "S19e 키 값 한쪽만 → 멈춤" || bad "S19e"
 [[ $(render2 db.haven.internal "$(cert_sha256 "$T/other.crt")" 10.0.0.5 "" "" 10.0.0.5) == FAILED ]] && ok "S19f CA 파일이 바뀜(지문 불일치) → 멈춤" || bad "S19f"
 
+
+echo "── 3주 mTLS 클라이언트 인증서 (client_cert_check·mtls_env_lines, A-D6 12/08 변경) ──"
+ME=$(id -un)
+mkdir -p "$T/cadb" "$T/mt"; : > "$T/cadb/index.txt"; echo 1000 > "$T/cadb/serial"
+cat > "$T/ca.cnf" <<EOF
+[ ca ]
+default_ca = t
+[ t ]
+dir = $T/cadb
+database = \$dir/index.txt
+new_certs_dir = \$dir
+serial = \$dir/serial
+default_md = sha256
+policy = p
+unique_subject = no
+copy_extensions = none
+[ p ]
+commonName = supplied
+EOF
+# mk <파일 이름> <CN> <서명 CA: ca|other> <extendedKeyUsage> [CA:TRUE|CA:FALSE] [시작 끝(YYYYMMDDHHMMSSZ)]
+mk() {
+  local f=$1 cn=$2 signer=$3 eku=$4 bc=${5:-CA:FALSE} sd=${6-} ed=${7-}
+  openssl req -new -newkey rsa:2048 -nodes -keyout "$T/mt/$f.key" -out "$T/mt/$f.csr" -subj "/CN=$cn" >/dev/null 2>&1
+  printf 'basicConstraints=%s\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=%s\n' "$bc" "$eku" > "$T/mt/$f.ext"
+  if [[ -n $sd ]]; then
+    openssl ca -batch -notext -config "$T/ca.cnf" -cert "$T/$signer.crt" -keyfile "$T/$signer.key" -in "$T/mt/$f.csr" \
+      -out "$T/mt/$f.crt" -startdate "$sd" -enddate "$ed" -extfile "$T/mt/$f.ext" >/dev/null 2>&1
+  else
+    openssl x509 -req -in "$T/mt/$f.csr" -CA "$T/$signer.crt" -CAkey "$T/$signer.key" -CAcreateserial \
+      -out "$T/mt/$f.crt" -days 2 -extfile "$T/mt/$f.ext" >/dev/null 2>&1
+  fi
+  chmod 600 "$T/mt/$f.key"
+}
+mk haven_app   haven_app   ca clientAuth
+mk haven_owner haven_owner ca clientAuth
+mk other_ca    haven_app   other clientAuth
+mk server_only haven_app   ca serverAuth
+mk is_ca       haven_app   ca clientAuth CA:TRUE
+mk expired     haven_app   ca clientAuth CA:FALSE 20200101000000Z 20200102000000Z
+mk future      haven_app   ca clientAuth CA:FALSE 20991231000000Z 21000101000000Z
+openssl req -new -newkey rsa:2048 -nodes -keyout "$T/mt/multi.key" -out "$T/mt/multi.csr" -subj "/O=x/CN=haven_app" >/dev/null 2>&1
+printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=clientAuth\n' > "$T/mt/multi.ext"
+openssl x509 -req -in "$T/mt/multi.csr" -CA "$T/ca.crt" -CAkey "$T/ca.key" -CAcreateserial -out "$T/mt/multi.crt" -days 2 -extfile "$T/mt/multi.ext" >/dev/null 2>&1
+chmod 600 "$T/mt/multi.key"
+cp "$T/mt/haven_app.key" "$T/mt/loose.key"; chmod 644 "$T/mt/loose.key"
+[[ -s $T/mt/haven_app.crt && -s $T/mt/expired.crt && -s $T/mt/future.crt && -s $T/mt/multi.crt ]] && ok "C0 시험용 클라이언트 인증서 준비" || bad "C0 시험용 인증서를 만들지 못함(openssl 확인)"
+cc() {  # cc <이름> <crt> <key> <사용자> <ok|fail> [CA 파일]
+  local name=$1 crt=$2 key=$3 u=$4 want=$5 ca=${6:-$T/ca.crt} out rc
+  out=$(client_cert_check "$crt" "$key" "$u" "$ca" "$ME" 2>"$T/err"); rc=$?
+  if [[ $want == ok ]]; then
+    if (( rc == 0 )) && [[ -z $out ]]; then ok "$name"; else bad "$name" "rc=$rc err=$(cat "$T/err")"; fi
+  else
+    if (( rc != 0 )) && [[ -z $out ]] && [[ -s $T/err ]]; then ok "$name"; else bad "$name (should fail)" "rc=$rc out=[$out]"; fi
+  fi
+}
+M="$T/mt"
+cc "C1 haven_app 정상 한 쌍" "$M/haven_app.crt" "$M/haven_app.key" haven_app ok
+cc "C2 haven_owner 정상 한 쌍" "$M/haven_owner.crt" "$M/haven_owner.key" haven_owner ok
+cc "C3 CN이 다른 계정(owner 인증서를 app으로) → 거부" "$M/haven_owner.crt" "$M/haven_owner.key" haven_app fail
+cc "C4 다른 CA가 서명 → 거부" "$M/other_ca.crt" "$M/other_ca.key" haven_app fail
+cc "C5 용도가 serverAuth뿐(clientAuth 없음) → 거부" "$M/server_only.crt" "$M/server_only.key" haven_app fail
+cc "C6 CA:TRUE 인증서 → 거부" "$M/is_ca.crt" "$M/is_ca.key" haven_app fail
+cc "C7 만료된 인증서 → 거부" "$M/expired.crt" "$M/expired.key" haven_app fail
+cc "C8 아직 유효 기간 전 인증서 → 거부" "$M/future.crt" "$M/future.key" haven_app fail
+cc "C9 인증서와 키가 짝이 아님 → 거부" "$M/haven_app.crt" "$M/haven_owner.key" haven_app fail
+cc "C10 키 권한 644(다른 사용자가 읽을 수 있음) → 거부" "$M/haven_app.crt" "$M/loose.key" haven_app fail
+cc "C11 인증서 파일 없음 → 거부" "$M/none.crt" "$M/haven_app.key" haven_app fail
+cc "C12 키 파일 없음 → 거부" "$M/haven_app.crt" "$M/none.key" haven_app fail
+cc "C13 인증서가 아닌 파일 → 거부" "$T/junk.crt" "$M/haven_app.key" haven_app fail
+cc "C14 CN 말고 다른 이름 칸도 있음(O=x) → 거부(정확히 CN만)" "$M/multi.crt" "$M/multi.key" haven_app fail
+cc "C15 계정 이름이 haven_app·haven_owner가 아님 → 거부" "$M/haven_app.crt" "$M/haven_app.key" postgres fail
+cc "C16 CA 파일 없음 → 거부" "$M/haven_app.crt" "$M/haven_app.key" haven_app fail "$T/none.crt"
+client_cert_check "$M/haven_app.crt" "$M/haven_app.key" haven_app "$T/ca.crt" nobody-else >/dev/null 2>&1 \
+  && bad "C17 키 소유자가 다름 → 거부" || ok "C17 키 소유자가 다름 → 거부"
+cp -p "$M/haven_app.crt" "$M/locked.crt"; chown nobody:nogroup "$M/locked.crt" 2>/dev/null && chmod 600 "$M/locked.crt" \
+  && cc "C18 인증서를 앱 계정이 못 읽음(다른 사용자 600) → 거부" "$M/locked.crt" "$M/haven_app.key" haven_app fail \
+  || echo "SKIP  C18 (chown 불가)"
+cp -p "$T/ca.crt" "$M/locked_ca.crt"; chown nobody:nogroup "$M/locked_ca.crt" 2>/dev/null && chmod 600 "$M/locked_ca.crt" \
+  && cc "C19 CA 파일을 앱 계정이 못 읽음 → 거부" "$M/haven_app.crt" "$M/haven_app.key" haven_app fail "$M/locked_ca.crt" \
+  || echo "SKIP  C19 (chown 불가)"
+rb=ok
+touch "$T/rb"; chown nobody:nogroup "$T/rb" 2>/dev/null
+chmod 640 "$T/rb"; readable_by "$T/rb" nobody || rb="owner 640"
+readable_by "$T/rb" "$ME" && [[ $ME != nobody ]] && rb="other 640 should be unreadable"
+chmod 604 "$T/rb"; readable_by "$T/rb" "$ME" || rb="other 604"
+chmod 044 "$T/rb"; readable_by "$T/rb" nobody && rb="owner 044 should be unreadable"
+readable_by "$T/none" "$ME" && rb="missing file"
+[[ $rb == ok ]] && ok "C20 readable_by: 소유자·그룹·기타 비트를 따로 봄" || bad "C20" "$rb"
+sj=$(openssl x509 -in "$T/ca.crt" -noout -subject); sj=${sj#subject=}; sj=${sj# }
+HS_OK=$'---\nAcceptable client certificate CA names\n'"$sj"$'\nRequested Signature Algorithms: x\n---'
+HS_NONE=$'---\nissuer='"$sj"$'\nNo client certificate CA names sent\n---'
+ta=ok
+tls_asks_ca "$HS_OK" "$T/ca.crt" || ta="ok handshake"
+tls_asks_ca "$HS_NONE" "$T/ca.crt" && ta="issuer line only must fail"
+tls_asks_ca "$HS_OK" "$T/other.crt" && ta="other CA must fail"
+tls_asks_ca "$HS_OK" "$T/junk.crt" && ta="junk CA must fail"
+tls_asks_ca "" "$T/ca.crt" && ta="empty must fail"
+tls_asks_ca $'No client certificate CA names sent\n'"$sj" "$T/ca.crt" && ta="CA name line without the CA-names header must fail"
+[[ $ta == ok ]] && ok "C21 tls_asks_ca: CA 이름 목록에 우리 CA가 있을 때만 통과(issuer 줄·다른 CA·빈 출력은 실패)" || bad "C21" "$ta"
+grep -q 'tls_asks_ca "$hs" "$SSL_CA"' "$D/db-setup.sh" && [[ $(line db-setup.sh 'tls_asks_ca "$hs"') -lt $(line db-setup.sh 'hba_conf "$DB_TLS" "$DB_NAME" "$WEB_IP" > "$CONF/pg_hba.conf"') ]] \
+  && ok "S30 db-setup.sh: CA가 실제로 올라왔는지 pg_hba 쓰기 전에 확인" || bad "S30"
+
+mt() {  # mt <이름> <DB_MTLS> <tls 1|0> <폴더> <ok|fail> [기대 출력]
+  local name=$1 on=$2 tls=$3 dir=$4 want=$5 expect=${6-} out rc
+  out=$(mtls_env_lines "$on" "$tls" "$dir" "$T/ca.crt" "$ME" 2>"$T/err"); rc=$?
+  if [[ $want == ok ]]; then
+    if (( rc == 0 )) && [[ $out == "$expect" ]]; then ok "$name"; else bad "$name" "rc=$rc out=[$out] err=$(cat "$T/err")"; fi
+  else
+    if (( rc != 0 )) && [[ -z $out ]] && [[ -s $T/err ]]; then ok "$name"; else bad "$name (should fail with no output)" "rc=$rc out=[$out]"; fi
+  fi
+}
+mkdir -p "$T/good" "$T/half" "$T/badowner"
+cp -p "$M/haven_app.crt" "$M/haven_app.key" "$M/haven_owner.crt" "$M/haven_owner.key" "$T/good/"
+cp -p "$M/haven_app.crt" "$M/haven_app.key" "$T/half/"
+cp -p "$M/haven_app.crt" "$M/haven_app.key" "$T/badowner/"; cp -p "$M/expired.crt" "$T/badowner/haven_owner.crt"; cp -p "$M/expired.key" "$T/badowner/haven_owner.key"
+mt "X1 DB_MTLS 빈 값 → 줄 없음(지금처럼 비밀번호만)" "" 1 "$T/good" ok ""
+mt "X2 DB_MTLS=0 → 줄 없음" 0 1 "$T/good" ok ""
+mt "X3 DB_MTLS=1 + 두 쌍 정상 → haven_app 한 쌍 두 줄" 1 1 "$T/good" ok "DB_SSLCERT=$T/good/haven_app.crt${NL}DB_SSLKEY=$T/good/haven_app.key"
+mt "X4 DB_MTLS=1인데 DB TLS 꺼짐 → 멈춤" 1 0 "$T/good" fail
+mt "X5 owner 쌍 없음 → 멈춤(app만 맞아도 안 됨: migrate가 owner로 붙음)" 1 1 "$T/half" fail
+mt "X6 owner 인증서 만료 → 멈춤" 1 1 "$T/badowner" fail
+mt "X7 DB_MTLS=yes 같은 다른 값 → 멈춤" yes 1 "$T/good" fail
+mt "X8 DB_MTLS에 줄바꿈 끼워 넣기 → 멈춤" "1${NL}DB_SSLMODE=disable" 1 "$T/good" fail
+
+echo "── pg_hba mtls 모드 ──"
+hb_mt=$(hba_conf mtls haven 10.0.0.7)
+[[ $(awk '$1=="hostssl" && $3 ~ /^haven_(app|owner)$/ && $4=="10.0.0.7/32" && $5=="scram-sha-256" && $6=="clientcert=verify-full" && NF==6' <<<"$hb_mt" | wc -l) == 2 ]] \
+  && ok "B19 mtls: web-1 두 계정 hostssl + scram + clientcert=verify-full(칸 6개)" || bad "B19" "$hb_mt"
+[[ $(grep -c '^host .*haven_' <<<"$hb_mt") == 0 && $(grep -c '^host .*reject$' <<<"$hb_mt") == 2 && $hb_mt != *map=* ]] \
+  && ok "B20 mtls: host 줄 없음, reject 두 줄 유지, map 없음(CN = 사용자 이름)" || bad "B20" "$hb_mt"
+b21=ok; for ip in 10.0.0.7 255.255.255.255; do
+  [[ $(hba_conf mtls haven_long_db "$ip" | awk '$1=="hostssl" && NF==6' | wc -l) == 2 ]] || b21=$ip
+done; [[ $b21 == ok ]] && ok "B21 mtls: 긴 IP·긴 DB 이름에서도 칸이 붙지 않음" || bad "B21" "$b21"
+printf '%s\n' "$hb_mt" > "$T/hba_mtls"
+hba_downgrade_ok require "$T/hba_mtls" 2>/dev/null && bad "B22 mtls 잠긴 뒤 require → 멈춤" || ok "B22 mtls 잠긴 뒤 require → 멈춤(인증서 없이 허용 되돌림 방지)"
+hba_downgrade_ok on "$T/hba_mtls" 2>/dev/null && bad "B23 mtls 잠긴 뒤 on → 멈춤" || ok "B23 mtls 잠긴 뒤 on → 멈춤"
+ALLOW_TLS_DOWNGRADE=1 hba_downgrade_ok require "$T/hba_mtls" 2>/dev/null && ok "B24 ALLOW_TLS_DOWNGRADE=1이면 require로 되돌림 허용" || bad "B24"
+hba_downgrade_ok mtls "$T/hba_mtls" 2>/dev/null && ok "B25 mtls 다시 → 진행" || bad "B25"
+hba_downgrade_ok mtls "$T/hba_locked" 2>/dev/null && ok "B26 require → mtls 올리기 → 진행" || bad "B26"
+hba_downgrade_ok require "$T/hba_locked" 2>/dev/null && ok "B27 require 상태에서 require 다시 → 진행(기존 동작 유지)" || bad "B27"
+
+echo "── 사용 위치 (3주 mTLS) ──"
+dl_mt=$(line deploy.sh 'MTLS_LINES=$(mtls_env_lines')
+[[ -n $dl_mt && $dl_mt -gt $(line deploy.sh 'TLS_LINES=$(tls_env_lines') && $dl_mt -lt $dl_write ]] \
+  && ok "S20 deploy.sh: mTLS 검사가 TLS 검사 뒤, haven.env 쓰기 전" || bad "S20" "mt=$dl_mt write=$dl_write"
+grep -A1 'MTLS_LINES=$(mtls_env_lines' "$D/deploy.sh" | grep -q '|| die' && ok "S21 deploy.sh: mTLS 검사 실패 시 die (전환 안 함)" || bad "S21"
+dl_um=$(awk '/^\$MTLS_LINES$/{print NR; exit}' "$D/deploy.sh")
+[[ -n $dl_um && $dl_um -gt $dl_write && $dl_um -lt $dl_switch ]] && ok "S22 deploy.sh: mTLS 줄이 haven.env 안에 들어감" || bad "S22" "$dl_um"
+mg=$(awk '/^manage\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$D/deploy.sh")
+[[ $mg == *'DB_SSLCERT=$TLS_DIR/$u.crt'* && $mg == *'DB_SSLKEY=$TLS_DIR/$u.key'* && $mg == *'[[ -z $MTLS_LINES ]]'* ]] \
+  && ok "S23 deploy.sh manage(): mTLS면 계정별 인증서 한 쌍으로 덮어씀(migrate=owner, 확인=app)" || bad "S23" "$mg"
+grep -q 'for k in DB_PRIVATE_IP DB_CA_SHA256 NOTE_KEY_ACTIVE NOTE_KEY_VERSIONS DB_MTLS; do' "$D/web-setup.sh" \
+  && ok "S24 web-setup.sh: DB_MTLS도 keep_or_die(다시 돌릴 때 빠뜨려 꺼지는 것 방지)" || bad "S24"
+grep -qx 'DB_MTLS=$DB_MTLS' <<<"$(awk '/cat > \/etc\/haven\/site.conf/{f=1} f&&/^EOF$/{exit} f' "$D/web-setup.sh")" \
+  && ok "S25 web-setup.sh: site.conf에 DB_MTLS" || bad "S25"
+ws_mt=$(line web-setup.sh 'mtls_env_lines "$DB_MTLS"')
+[[ -n $ws_mt && $ws_mt -lt $ws_apt ]] && ok "S26 web-setup.sh: 인증서 점검이 설치(apt) 전" || bad "S26" "mt=$ws_mt apt=$ws_apt"
+db_ca=$(line db-setup.sh 'ALTER SYSTEM SET ssl_ca_file'); db_cac=$(line db-setup.sh 'openssl verify -CAfile "$SSL_CA" "$SSL_CRT"')
+[[ -n $db_ca && -n $db_cac && $db_cac -lt $(line db-setup.sh 'OWNER_PW=$(secret db/owner_password)') ]] \
+  && ok "S27 db-setup.sh: mtls면 ssl_ca_file 설정, CA 점검은 비밀값·설치 전" || bad "S27" "ca=$db_ca check=$db_cac"
+syn=1; for f in site-lib.sh deploy.sh web-setup.sh db-setup.sh; do bash -n "$D/$f" || syn=0; done
+(( syn )) && ok "S28 bash -n (4개 스크립트)" || bad "S28 문법 오류"
+
+# S29: deploy.sh 환경 파일 부분을 실제로 실행해 mTLS 줄이 어떻게 들어가는지 본다(인증서 폴더를 시험 폴더로 바꿔 끼움)
+render3() {  # render3 <DB_HOST> <DB_MTLS> <인증서 폴더>
+  local snip="$T/snip3.sh"
+  awk '/^HTTPS_ON=0;/{f=1} f{print} f&&/^EOF$/{exit}' "$D/deploy.sh" \
+    | sed -e "s#/etc/haven/haven.env.new#$T/haven3.env#" -e "s#/etc/haven/tls/haven-ca.crt#$T/ca.crt#" \
+          -e "s#^TLS_DIR=/etc/haven/tls#TLS_DIR=$3#" -e "s#\"\$TLS_DIR/haven-ca.crt\")#\"$T/ca.crt\" \"$ME\")#" > "$snip"
+  rm -f "$T/haven3.env"
+  ( die() { echo "DIE: $*" >&2; exit 9; }
+    SECRET_KEY=s APP_PW=p ALLOWED_HOSTS=h H=/srv/haven AWS_REGION=ap-northeast-2 CSRF_TRUSTED_ORIGINS=https://x.example MAIL_FROM=
+    DB_HOST=$1 DB_CA_SHA256=$FP DB_PRIVATE_IP=10.0.0.5 NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 DB_MTLS=$2
+    [[ $1 == 10.0.0.5 ]] && DB_CA_SHA256=
+    HAVEN_GETENT="$T/fake-getent"; export FAKE_DB_IP=10.0.0.5
+    source "$snip" ) >/dev/null 2>&1 && tr -d '\r' < "$T/haven3.env" || echo FAILED
+}
+r=$(render3 db.haven.internal "" "$T/good")
+[[ $r == *DB_SSLMODE=verify-full* && $r != *DB_SSLCERT* ]] && ok "S29a DB_MTLS 빈 값 → verify-full만, 인증서 줄 없음(오늘 상태 그대로)" || bad "S29a" "$r"
+r=$(render3 db.haven.internal 1 "$T/good")
+[[ $r == *$'DB_SSLMODE=verify-full\nDB_SSLROOTCERT='"$T/ca.crt"$'\n'* && $r == *"DB_SSLCERT=$T/good/haven_app.crt${NL}DB_SSLKEY=$T/good/haven_app.key"* ]] \
+  && ok "S29b DB_MTLS=1 → verify-full·CA + haven_app 인증서 두 줄" || bad "S29b" "$r"
+[[ $(render3 db.haven.internal 1 "$T/half") == FAILED ]] && ok "S29c owner 쌍 없음 → 멈춤(env 안 만듦)" || bad "S29c"
+[[ $(render3 10.0.0.5 1 "$T/good") == FAILED ]] && ok "S29d DB가 IP(TLS 꺼짐)인데 DB_MTLS=1 → 멈춤" || bad "S29d"
+
 echo
 echo "결과: PASS $pass / FAIL $fail"
 (( fail == 0 ))

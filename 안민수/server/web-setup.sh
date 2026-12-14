@@ -5,7 +5,10 @@
 #        DB_CA_SHA256=<권혁민이 따로 보낸 CA 지문> DB_CA_FILE=<받은 CA 공개 인증서 경로(처음·교체 때만)>
 #        → CA를 /etc/haven/tls/haven-ca.crt에 두고, /etc/hosts에 이름 한 줄을 넣는다.
 #   보호 메모 키(A-D3, 키를 만든 뒤): NOTE_KEY_ACTIVE=v1 NOTE_KEY_VERSIONS=v1 (교체 중에는 v2 / v1,v2)
-#   다시 실행할 때 기존 site.conf에 있던 CSRF_TRUSTED_ORIGINS·MAIL_FROM·DB_PRIVATE_IP·DB_CA_SHA256·NOTE_KEY_*를
+#   mTLS(3주, A-D6 12/08 변경): DB_MTLS=1 → /etc/haven/tls의 haven_app·haven_owner 인증서 한 쌍씩을 점검하고 site.conf에 남긴다.
+#        인증서(.crt)는 먼저 root:haven 644로 넣어 둔다(키는 web-1에서 만들어 haven:600으로 이미 있음). 끄려면 DB_MTLS=0
+#        (db-1을 먼저 DB_TLS=require로 되돌린 뒤. 순서는 이민성/심화TODO.md 3주 mTLS)
+#   다시 실행할 때 기존 site.conf에 있던 CSRF_TRUSTED_ORIGINS·MAIL_FROM·DB_PRIVATE_IP·DB_CA_SHA256·NOTE_KEY_*·DB_MTLS를
 #   빠뜨리면 멈춘다(지우려면 ALLOW_CLEAR=1). REPO_URL·APP_SUBDIR·STATIC_SUBDIR는 빠뜨리면 기본값으로 덮이니 쓰던 값을 넘긴다.
 # Python venv, 비root 실행 계정 haven, Gunicorn(systemd, 127.0.0.1:8000), Nginx(:80) 준비.
 # 앱 코드는 넣지 않는다(deploy.sh가 함). 여러 번 실행해도 같은 결과.
@@ -26,9 +29,9 @@ mail_env_lines "$MAIL_FROM" "$AWS_REGION" >/dev/null || die "MAIL_FROM is not a 
 keep_or_die CSRF_TRUSTED_ORIGINS "${CSRF_TRUSTED_ORIGINS:-}" /etc/haven/site.conf || die "stopped before changing anything"
 keep_or_die MAIL_FROM "$MAIL_FROM" /etc/haven/site.conf || die "stopped before changing anything"
 DB_PRIVATE_IP="${DB_PRIVATE_IP:-}"; DB_CA_SHA256="${DB_CA_SHA256:-}"; DB_CA_FILE="${DB_CA_FILE:-}"
-NOTE_KEY_ACTIVE="${NOTE_KEY_ACTIVE:-}"; NOTE_KEY_VERSIONS="${NOTE_KEY_VERSIONS:-}"
+NOTE_KEY_ACTIVE="${NOTE_KEY_ACTIVE:-}"; NOTE_KEY_VERSIONS="${NOTE_KEY_VERSIONS:-}"; DB_MTLS="${DB_MTLS:-}"
 CA_DST=/etc/haven/tls/haven-ca.crt
-for k in DB_PRIVATE_IP DB_CA_SHA256 NOTE_KEY_ACTIVE NOTE_KEY_VERSIONS; do
+for k in DB_PRIVATE_IP DB_CA_SHA256 NOTE_KEY_ACTIVE NOTE_KEY_VERSIONS DB_MTLS; do
   keep_or_die "$k" "${!k}" /etc/haven/site.conf || die "stopped before changing anything"
 done
 note_key_env_lines "$NOTE_KEY_ACTIVE" "$NOTE_KEY_VERSIONS" "$AWS_REGION" >/dev/null || die "stopped before changing anything"
@@ -55,6 +58,9 @@ elif [[ -n $DB_CA_SHA256 ]]; then
   # IP로는 인증서 이름 검증이 반드시 실패한다. TLS를 일부러 되돌릴 때는 DB_CA_SHA256= ALLOW_CLEAR=1 로 지운다.
   die "DB_HOST is an IP but DB_CA_SHA256 is set. Use DB_HOST=db.haven.internal, or clear it with DB_CA_SHA256= ALLOW_CLEAR=1 to roll back"
 fi
+# mTLS: DB TLS(이름 접속)일 때만, 두 계정 인증서가 모두 맞을 때만 켠다. deploy.sh도 배포 때 같은 검사를 다시 한다.
+mtls_env_lines "$DB_MTLS" "$(is_host_name "$DB_HOST" && echo 1 || echo 0)" /etc/haven/tls "${DB_CA_FILE:-$CA_DST}" >/dev/null \
+  || die "stopped before changing anything"
 
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -yq python3-venv nginx git curl
@@ -93,6 +99,7 @@ DB_PRIVATE_IP=$DB_PRIVATE_IP
 DB_CA_SHA256=$DB_CA_SHA256
 NOTE_KEY_ACTIVE=$NOTE_KEY_ACTIVE
 NOTE_KEY_VERSIONS=$NOTE_KEY_VERSIONS
+DB_MTLS=$DB_MTLS
 EOF
 chmod 640 /etc/haven/site.conf; chgrp haven /etc/haven/site.conf
 

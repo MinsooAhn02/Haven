@@ -1,0 +1,8 @@
+{
+  "csrf_mode": "valid",
+  "fields": {
+    "title": "[INT-04] 다른 회원의 수정 시도",
+    "body": "다른 회원이 바꾸려는 본문",
+    "protected_note": "다른 회원이 바꾸려는 보호 메모"
+  }
+}

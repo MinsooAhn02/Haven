@@ -1,0 +1,545 @@
+{
+  "schema_version": 1,
+  "suite_id": "haven-aws-int04-001",
+  "suite_kind": "regression",
+  "cases": [
+    {
+      "case_id": "INT04-SETUP-A-POST",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/new/",
+      "auth_role": "member_a",
+      "input_reference": "post_int04_note.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "A가 보호 메모가 있는 글 생성",
+      "capture_post_id": true,
+      "critical": true
+    },
+    {
+      "case_id": "UP-01-A-UPLOAD",
+      "phase": 3,
+      "category": "upload",
+      "method": "POST",
+      "path": "/posts/{post_id}/attachments/",
+      "auth_role": "member_a",
+      "input_reference": "basic_upload_download_check.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-01: A 정상 TXT 첨부 업로드, 새 첨부 ID 확정",
+      "post_reference": "INT04-SETUP-A-POST",
+      "capture_attachment_id": true,
+      "critical": true
+    },
+    {
+      "case_id": "UP-01-A-DOWNLOAD",
+      "phase": 3,
+      "category": "upload",
+      "method": "GET",
+      "path": "/posts/{post_id}/attachments/{attachment_id}/download/",
+      "auth_role": "member_a",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200,
+        "body_bytes": 48,
+        "sha256": "fd1aaad1652eb2722d9b3c477bb2d37970520923c8a4d31406bf259a2efbe4a2",
+        "headers_contain": {
+          "Content-Disposition": "attachment",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store"
+        }
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-01: A 다운로드. 헤더·크기·SHA-256 일치",
+      "post_reference": "INT04-SETUP-A-POST",
+      "attachment_reference": "UP-01-A-UPLOAD"
+    },
+    {
+      "case_id": "APP-03-B-DETAIL",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: 공유 전 B가 보호 메모 있는 A 글 상세 → 404. B 선행 로그인 겸함",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "APP-03-C-DETAIL",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_c",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: C 상세 → 404. C 선행 로그인 겸함",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "APP-03-B-DELETE-GET",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: B 삭제 확인 화면 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "APP-03-B-EDIT-POST",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_b",
+      "input_reference": "post_int04_note_change.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: B가 본문·보호 메모 변경 시도 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "APP-03-C-DELETE",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_c",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: C 삭제 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "APP-03-B-DOWNLOAD",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/attachments/{attachment_id}/download/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "APP-03: 공유 전 B 첨부 직접 다운로드 → 404",
+      "post_reference": "INT04-SETUP-A-POST",
+      "attachment_reference": "UP-01-A-UPLOAD"
+    },
+    {
+      "case_id": "APP-03-B-LIST",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "manual_required",
+      "note": "APP-03: B 목록 200. A 글이 목록에 없는지는 화면 확인(노푸른)"
+    },
+    {
+      "case_id": "SH-01-A-GRANT-B",
+      "phase": 3,
+      "category": "sharing",
+      "method": "POST",
+      "path": "/posts/{post_id}/shares/",
+      "auth_role": "member_a",
+      "input_reference": "basic_share_grant.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-01: A가 B에게 공유",
+      "post_reference": "INT04-SETUP-A-POST",
+      "share_recipient_role": "member_b",
+      "critical": true
+    },
+    {
+      "case_id": "SH-01-B-READ",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-01: 공유받은 B 상세 200. 보호 메모가 보이지 않는지는 화면 확인(노푸른)",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-01-C-STILL-DENIED",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_c",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-01: 공유받지 않은 C는 여전히 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-01-B-SHARED-LIST",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/shared/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "manual_required",
+      "note": "SH-01: B 공유 목록 200. A 글 표시는 화면 확인(노푸른)"
+    },
+    {
+      "case_id": "SH-02-B-DELETE-GET",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-02: 공유받은 B 삭제 확인 화면 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-02-B-EDIT-POST",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_b",
+      "input_reference": "post_int04_note_change.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-02: 공유받은 B가 본문·보호 메모 변경 시도 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-02-B-DELETE",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_b",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-02: 공유받은 B 삭제 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-02-B-RESHARE",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/shares/",
+      "auth_role": "member_b",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-02: 공유받은 B 재공유 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-02-B-REVOKE",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/shares/{share_id}/revoke/",
+      "auth_role": "member_b",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-02: B가 자기 공유 해제 시도 → 404(공유 ID는 A 화면에서 조회)",
+      "post_reference": "INT04-SETUP-A-POST",
+      "share_revoke_role": "member_b",
+      "share_lookup_role": "member_a"
+    },
+    {
+      "case_id": "UP-06-B-DOWNLOAD",
+      "phase": 3,
+      "category": "upload",
+      "method": "GET",
+      "path": "/posts/{post_id}/attachments/{attachment_id}/download/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200,
+        "body_bytes": 48,
+        "sha256": "fd1aaad1652eb2722d9b3c477bb2d37970520923c8a4d31406bf259a2efbe4a2",
+        "headers_contain": {
+          "Content-Disposition": "attachment",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store"
+        }
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-06: 공유받은 B 다운로드 200. 같은 헤더·해시",
+      "post_reference": "INT04-SETUP-A-POST",
+      "attachment_reference": "UP-01-A-UPLOAD"
+    },
+    {
+      "case_id": "UP-06-B-UPLOAD-DENIED",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/attachments/",
+      "auth_role": "member_b",
+      "input_reference": "basic_upload_txt.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-06: 공유받은 B 첨부 업로드 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "UP-06-C-UPLOAD-DENIED",
+      "phase": 3,
+      "category": "authorization",
+      "method": "POST",
+      "path": "/posts/{post_id}/attachments/",
+      "auth_role": "member_c",
+      "input_reference": "basic_upload_txt.json",
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-06: C 첨부 업로드 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "UP-06-C-DOWNLOAD-DENIED",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/attachments/{attachment_id}/download/",
+      "auth_role": "member_c",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "UP-06: C 첨부 직접 다운로드 → 404",
+      "post_reference": "INT04-SETUP-A-POST",
+      "attachment_reference": "UP-01-A-UPLOAD"
+    },
+    {
+      "case_id": "WAF-04-A-BENIGN-EDIT",
+      "phase": 3,
+      "category": "waf_false_positive",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_a",
+      "input_reference": "waf_fp_benign_edit_variants.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 9,
+      "verification_mode": "http_only",
+      "note": "WAF-04: SEC-58 정상 글 9종으로 A가 수정. 보호 메모 칸은 보내지 않아 기존 메모 유지(화면 확인은 노푸른)",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-03-A-REVOKE",
+      "phase": 3,
+      "category": "sharing",
+      "method": "POST",
+      "path": "/posts/{post_id}/shares/{share_id}/revoke/",
+      "auth_role": "member_a",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-03: A가 B 공유 해제",
+      "post_reference": "INT04-SETUP-A-POST",
+      "share_revoke_role": "member_b",
+      "critical": true
+    },
+    {
+      "case_id": "SH-03-B-DETAIL-AFTER",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-03: 해제 뒤 B 상세 → 404",
+      "post_reference": "INT04-SETUP-A-POST"
+    },
+    {
+      "case_id": "SH-03-B-DOWNLOAD-AFTER",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/attachments/{attachment_id}/download/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 404
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-03: 해제 뒤 B 첨부 다운로드 → 404",
+      "post_reference": "INT04-SETUP-A-POST",
+      "attachment_reference": "UP-01-A-UPLOAD"
+    },
+    {
+      "case_id": "SH-03-B-SHARED-LIST-AFTER",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/shared/",
+      "auth_role": "member_b",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "manual_required",
+      "note": "SH-03: 해제 뒤 B 공유 목록 200. A 글이 없는지는 화면 확인(노푸른)"
+    },
+    {
+      "case_id": "SH-03-A-DETAIL-AFTER",
+      "phase": 3,
+      "category": "authorization",
+      "method": "GET",
+      "path": "/posts/{post_id}/",
+      "auth_role": "member_a",
+      "input_reference": null,
+      "expected_app": {
+        "http_status": 200
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "SH-03: 해제 뒤에도 소유자 A 상세 200",
+      "post_reference": "INT04-SETUP-A-POST"
+    }
+  ],
+  "cleanup_cases": [
+    {
+      "case_id": "INT04-CLEANUP-A-POST",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "post_reference": "INT04-SETUP-A-POST",
+      "auth_role": "member_a",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "after_case": "INT04-SETUP-A-POST",
+      "note": "시험 글·첨부·공유 정리"
+    }
+  ]
+}

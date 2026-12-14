@@ -1,0 +1,129 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "AllowTestParameterOperations",
+            "Effect": "Allow",
+            "Action": [
+                "ssm:PutParameter",
+                "ssm:GetParameter",
+                "ssm:DeleteParameter"
+            ],
+            "Resource": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/v999999",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "DenyTestParameterOverwrite",
+            "Effect": "Deny",
+            "Action": "ssm:PutParameter",
+            "Resource": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/v999999",
+            "Condition": {
+                "Bool": {
+                    "ssm:Overwrite": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowOperatingKeyTestUse",
+            "Effect": "Allow",
+            "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt"
+            ],
+            "Resource": "${OPERATING_KMS_ARN}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "kms:ViaService": "ssm.ap-northeast-2.amazonaws.com",
+                    "kms:EncryptionContext:PARAMETER_ARN": "arn:aws:ssm:ap-northeast-2:${ACCOUNT_ID}:parameter/haven/encryption/v999999"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowTestObjectWrite",
+            "Effect": "Allow",
+            "Action": "s3:PutObject",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/v999999",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "s3:x-amz-server-side-encryption": "aws:kms",
+                    "s3:x-amz-server-side-encryption-aws-kms-key-id": "${BACKUP_KMS_ARN}",
+                    "s3:if-none-match": "*"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowTestObjectDataKey",
+            "Effect": "Allow",
+            "Action": "kms:GenerateDataKey",
+            "Resource": "${BACKUP_KMS_ARN}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "kms:ViaService": "s3.ap-northeast-2.amazonaws.com",
+                    "kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/v999999"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowCheckBucketVersioning",
+            "Effect": "Allow",
+            "Action": "s3:GetBucketVersioning",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowTestObjectVersionCheck",
+            "Effect": "Allow",
+            "Action": "s3:GetObjectVersion",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}/encryption/v999999",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        },
+        {
+            "Sid": "AllowListTestObjectVersions",
+            "Effect": "Allow",
+            "Action": "s3:ListBucketVersions",
+            "Resource": "arn:aws:s3:::${BACKUP_BUCKET}",
+            "Condition": {
+                "StringEquals": {
+                    "aws:RequestedRegion": "ap-northeast-2",
+                    "s3:prefix": "encryption/v999999"
+                },
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                }
+            }
+        }
+    ]
+}

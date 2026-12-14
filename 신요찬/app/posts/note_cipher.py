@@ -5,6 +5,7 @@
 
   encrypt(원문, record_id, owner_id, key_version, key) -> Sealed(형식 버전, 키 버전, nonce, 암호문)
   decrypt(Sealed, record_id, owner_id, key) -> 원문
+  rekey(Sealed, record_id, owner_id, old_key, new_key_version, new_key) -> 새 Sealed (원문은 돌려주지 않음, A-D4)
 
 예외 묶음 (앱계약 10.3 표):
   DecryptionFailed                                 -> AuthFailed     (note_auth_failed)
@@ -97,3 +98,34 @@ def decrypt(sealed, *, record_id, owner_id, key):
         raise KeyVersionMissing("no key for this version") from None
     except fc.InvalidKey:
         raise BadKey("bad note key") from None
+
+
+def rekey(sealed, *, record_id, owner_id, old_key, new_key_version, new_key):
+    """옛 키로 풀고 새 키로 다시 잠근 묶음을 돌려준다(구민철 reencrypt_field, A-D4). 원문은 돌려주지 않는다.
+
+    실패하면 새 묶음을 만들지 않고 예외만 낸다(부른 쪽은 행을 그대로 둔다). 예외 묶음은 decrypt와 같고,
+    새 키 길이가 틀리면 BadKey다.
+    """
+    fc = _fc()
+    stored = fc.EncryptedField(
+        sealed.format_version, sealed.key_version, bytes(sealed.nonce), bytes(sealed.ciphertext)
+    )
+    try:
+        new = fc.reencrypt_field(
+            stored,
+            keyring={sealed.key_version: old_key},
+            new_key=new_key,
+            new_key_version=new_key_version,
+            record_id=record_id,
+            owner_id=owner_id,
+            field_name=FIELD_NAME,
+        )
+    except fc.DecryptionFailed:
+        raise AuthFailed("authentication failed") from None
+    except (fc.UnsupportedFormat, fc.MalformedCiphertext, fc.InvalidInput):
+        raise UnknownFormat("unknown or damaged note format") from None
+    except fc.UnknownKeyVersion:
+        raise KeyVersionMissing("no key for this version") from None
+    except fc.InvalidKey:
+        raise BadKey("bad note key") from None
+    return Sealed(new.format_version, new.key_version, new.nonce, new.ciphertext)

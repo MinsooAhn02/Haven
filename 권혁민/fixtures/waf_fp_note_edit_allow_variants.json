@@ -1,0 +1,81 @@
+{
+  "variants": [
+    {
+      "id": "P01",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N01] 보호 메모 따옴표",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "O'Brien 씨가 it's fine, don't worry 라고 했다. 'Haven' 프로젝트 이름은 \"안전한 공간\"이라는 뜻이다."
+        }
+      }
+    },
+    {
+      "id": "P02",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N02] 보호 메모 SQL 단어",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "오늘은 SELECT 문과 WHERE 조건, ORDER BY 정렬, UNION 합치기를 공부했다. 1=1 같은 항상 참인 조건은 조심해야 한다."
+        }
+      }
+    },
+    {
+      "id": "P03",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N03] 보호 메모 상대 경로",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "문서는 ..\\..\\docs\\readme.txt, 설정은 ../../etc/app/config.yaml 에 있다."
+        }
+      }
+    },
+    {
+      "id": "P04",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N04] 보호 메모 영어 SQL",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "A SELECT statement picks columns, the FROM clause names a table, and WHERE filters rows. UNION merges results. INSERT adds rows, UPDATE changes them, and DELETE removes them. Use parameterized queries."
+        }
+      }
+    },
+    {
+      "id": "P05",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N05] 보호 메모 HTML 태그",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "<b>굵게</b>와 <i>기울임</i>, <p>문단</p> 태그를 배웠다. 이 기록은 화면에서 글자로만 보여야 한다."
+        }
+      }
+    },
+    {
+      "id": "P06",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N06] 보호 메모 코드 조각",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "if (count > 3 && total < 10) { return a + b; } // 조건문 복습, x = y * 2;"
+        }
+      }
+    },
+    {
+      "id": "P07",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N07] 보호 메모 이모지와 특수문자",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "기분 좋은 하루 😀👍 — 가격: 10,000원 (50% 할인!) #일기 @친구 ~ ^^"
+        }
+      }
+    }
+  ]
+}

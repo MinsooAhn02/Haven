@@ -23,6 +23,7 @@
                 "iam:GetUser",
                 "iam:GetRole",
                 "iam:ListUserPolicies",
+                "iam:ListGroupsForUser",
                 "iam:GetUserPolicy",
                 "iam:ListAttachedUserPolicies",
                 "iam:ListRolePolicies",
@@ -32,8 +33,6 @@
             "Resource": [
                 "arn:aws:iam::${ACCOUNT_ID}:user/boram",
                 "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
-                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
-                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
                 "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
                 "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
             ],
@@ -55,42 +54,12 @@
             "Resource": [
                 "arn:aws:iam::${ACCOUNT_ID}:user/boram",
                 "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
-                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
-                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
                 "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
                 "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
             ],
             "Condition": {
                 "Bool": {
                     "aws:MultiFactorAuthPresent": "true"
-                }
-            }
-        },
-        {
-            "Sid": "AllowApprovedManagedPolicyAttachment",
-            "Effect": "Allow",
-            "Action": [
-                "iam:AttachUserPolicy",
-                "iam:DetachUserPolicy",
-                "iam:AttachRolePolicy",
-                "iam:DetachRolePolicy"
-            ],
-            "Resource": [
-                "arn:aws:iam::${ACCOUNT_ID}:user/boram",
-                "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
-                "arn:aws:iam::${ACCOUNT_ID}:user/hyeokmin",
-                "arn:aws:iam::${ACCOUNT_ID}:user/minchul",
-                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-web-role",
-                "arn:aws:iam::${ACCOUNT_ID}:role/haven-ec2-ssm-role"
-            ],
-            "Condition": {
-                "Bool": {
-                    "aws:MultiFactorAuthPresent": "true"
-                },
-                "ArnEquals": {
-                    "iam:PolicyARN": [
-                        "${APPROVED_MANAGED_POLICY_ARN}"
-                    ]
                 }
             }
         },
@@ -137,6 +106,40 @@
             }
         },
         {
+            "Sid": "AllowMinsungRecoveryPolicyAttachment",
+            "Effect": "Allow",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy"
+            ],
+            "Resource": "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                },
+                "ArnEquals": {
+                    "iam:PolicyARN": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
+                }
+            }
+        },
+        {
+            "Sid": "DenyRecoveryPolicyAttachmentOutsideMinsung",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "NotResource": "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+            "Condition": {
+                "ArnEquals": {
+                    "iam:PolicyARN": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
+                }
+            }
+        },
+        {
             "Sid": "AllowHavenPolicyRead",
             "Effect": "Allow",
             "Action": [
@@ -146,21 +149,6 @@
                 "iam:ListEntitiesForPolicy"
             ],
             "Resource": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-*",
-            "Condition": {
-                "Bool": {
-                    "aws:MultiFactorAuthPresent": "true"
-                }
-            }
-        },
-        {
-            "Sid": "AllowApprovedPolicyVersionManagement",
-            "Effect": "Allow",
-            "Action": [
-                "iam:CreatePolicyVersion",
-                "iam:SetDefaultPolicyVersion",
-                "iam:DeletePolicyVersion"
-            ],
-            "Resource": "${APPROVED_MUTABLE_POLICY_ARN}",
             "Condition": {
                 "Bool": {
                     "aws:MultiFactorAuthPresent": "true"
@@ -196,10 +184,10 @@
             "Condition": {
                 "ArnNotEquals": {
                     "iam:PolicyARN": [
-                        "${APPROVED_MANAGED_POLICY_ARN}",
                         "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
                         "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
-                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
                     ]
                 }
             }
@@ -254,7 +242,8 @@
                 "${IAM_MANAGER_POLICY_ARN}",
                 "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
                 "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
-                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary",
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
             ]
         },
         {

@@ -1,0 +1,8 @@
+{
+  "csrf_mode": "valid",
+  "fields": {
+    "title": "[INT-04] 보호 메모가 있는 A 글",
+    "body": "INT-04 통합 시험용 A 글입니다. 실제 데이터가 아닙니다.",
+    "protected_note": "INT-04 보호 메모: 소유자 A만 볼 수 있어야 한다."
+  }
+}

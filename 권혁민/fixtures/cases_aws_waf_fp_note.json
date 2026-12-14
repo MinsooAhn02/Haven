@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "suite_id": "haven-aws-waf-fp-note-001",
+  "suite_kind": "regression",
+  "cases": [
+    {
+      "case_id": "WAF-NOTE-SETUP-A-POST",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/new/",
+      "auth_role": "member_a",
+      "input_reference": "post_note_new_sql.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "보호 메모(SQL 단어)가 있는 새 글. 글 작성 주소의 SQLiExtendedPatterns_BODY 예외가 메모 칸에도 적용되는지",
+      "capture_post_id": true,
+      "critical": true
+    },
+    {
+      "case_id": "WAF-NOTE-EDIT-ALLOW",
+      "phase": 3,
+      "category": "waf_false_positive",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_a",
+      "input_reference": "waf_fp_note_edit_allow_variants.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 7,
+      "verification_mode": "http_only",
+      "note": "본문에서 ALLOW였던 정상 입력(SEC-58·WAF-FP)을 protected_note 칸에 넣어 수정. 본문과 같은 판정 기대",
+      "post_reference": "WAF-NOTE-SETUP-A-POST"
+    },
+    {
+      "case_id": "WAF-NOTE-EDIT-SCRIPT",
+      "phase": 3,
+      "category": "waf_false_positive",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_a",
+      "input_reference": "waf_fp_note_edit_script_variants.json",
+      "expected_app": {
+        "http_status": 403
+      },
+      "expected_waf": "BLOCK",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "B12 <script> 설명을 메모 칸에. 11/25 결정 A(유지)대로 본문과 같이 403 기대",
+      "post_reference": "WAF-NOTE-SETUP-A-POST"
+    }
+  ],
+  "cleanup_cases": [
+    {
+      "case_id": "WAF-NOTE-CLEANUP-SETUP",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_a",
+      "input_reference": "post_empty_valid.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "시험 글 정리(보호 메모 포함)",
+      "post_reference": "WAF-NOTE-SETUP-A-POST",
+      "after_case": "WAF-NOTE-SETUP-A-POST"
+    }
+  ]
+}

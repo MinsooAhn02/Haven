@@ -1,0 +1,8 @@
+{
+  "csrf_mode": "valid",
+  "fields": {
+    "title": "[N00] 보호 메모가 있는 새 글",
+    "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+    "protected_note": "오늘은 SELECT 문과 WHERE 조건, ORDER BY 정렬, UNION 합치기를 공부했다. 1=1 같은 항상 참인 조건은 조심해야 한다."
+  }
+}

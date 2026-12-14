@@ -1,0 +1,15 @@
+{
+  "variants": [
+    {
+      "id": "P01",
+      "payload": {
+        "csrf_mode": "valid",
+        "fields": {
+          "title": "[N08] 보호 메모 script 설명",
+          "body": "보호 메모 오탐 확인용 글입니다. 본문은 평범한 문장입니다.",
+          "protected_note": "<script> 태그는 자바스크립트를 넣는 태그다. onclick, onerror 같은 속성도 있다."
+        }
+      }
+    }
+  ]
+}

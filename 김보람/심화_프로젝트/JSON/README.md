@@ -18,7 +18,7 @@
 | [IAM_관리자_KMS_추가권한_적용본_2026-12-11.json](IAM_관리자_KMS_추가권한_적용본_2026-12-11.json) | **적용 완료 — 마스킹 적용본**: 사용자 제공 마스킹 사본의 구조·조건 대조본 |
 | [IAM_DB_키접근_거부정책_적용본_2026-12-11.json](IAM_DB_키접근_거부정책_적용본_2026-12-11.json) | **적용 완료 — 마스킹 적용본**: 사용자 제공 마스킹 사본의 구조·조건 대조본 |
 | [Haven-IAM-Manager 실제 적용 JSON](https://github.com/MinsooAhn02/Haven/pull/413#issuecomment-7686584019) | **적용 완료** — 12/14 #408·#413 반영. 현재 가능한 허용·거부 시험 및 임시 인라인 정책 회수 완료. #420 변경분은 미적용 | 
-| [Haven-Minsung-CloudShell-Temporary.json](Haven-Minsung-CloudShell-Temporary.json) | **부여 완료** — 12/14 `minsung` 별도 인라인 정책, 서울·MFA 조건 및 파일 업로드 허용. 공백 제외 403자, 기존 1,242자 기준 합계 1,645자·잔여 403자(계산값). CloudShell 접속·업로드 시험 및 회수 시점은 확인 예정. |
+| [Haven-Minsung-CloudShell-Temporary.json](Haven-Minsung-CloudShell-Temporary.json) | **부여 완료** — 12/14 `minsung` 별도 인라인 정책, 서울·MFA 조건 및 파일 업로드 허용. 공백 제외 403자, 기존 1,242자 기준 합계 1,645자·잔여 403자(계산값). CloudShell 접속 시험 PASS(12/14 이민성님 확인). 파일 업로드 시험 및 회수 시점은 확인 예정. |
 
 ### 설계 초안·참고용·시험 후 회수 기록
 

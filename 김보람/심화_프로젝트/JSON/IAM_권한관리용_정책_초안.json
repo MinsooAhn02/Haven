@@ -106,6 +106,40 @@
             }
         },
         {
+            "Sid": "AllowMinsungRecoveryPolicyAttachment",
+            "Effect": "Allow",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy"
+            ],
+            "Resource": "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+            "Condition": {
+                "Bool": {
+                    "aws:MultiFactorAuthPresent": "true"
+                },
+                "ArnEquals": {
+                    "iam:PolicyARN": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
+                }
+            }
+        },
+        {
+            "Sid": "DenyRecoveryPolicyAttachmentOutsideMinsung",
+            "Effect": "Deny",
+            "Action": [
+                "iam:AttachUserPolicy",
+                "iam:DetachUserPolicy",
+                "iam:AttachRolePolicy",
+                "iam:DetachRolePolicy",
+                "iam:AttachGroupPolicy"
+            ],
+            "NotResource": "arn:aws:iam::${ACCOUNT_ID}:user/minsung",
+            "Condition": {
+                "ArnEquals": {
+                    "iam:PolicyARN": "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
+                }
+            }
+        },
+        {
             "Sid": "AllowHavenPolicyRead",
             "Effect": "Allow",
             "Action": [
@@ -152,7 +186,8 @@
                     "iam:PolicyARN": [
                         "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
                         "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
-                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary",
+                        "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
                     ]
                 }
             }
@@ -207,7 +242,8 @@
                 "${IAM_MANAGER_POLICY_ARN}",
                 "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Backup-Setup-Temporary",
                 "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-MFA-Pretest-Temporary",
-                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary"
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Backup-Temporary",
+                "arn:aws:iam::${ACCOUNT_ID}:policy/Haven-Key-Recovery-Temporary"
             ]
         },
         {

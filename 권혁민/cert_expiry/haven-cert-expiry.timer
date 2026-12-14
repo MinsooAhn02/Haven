@@ -1,0 +1,13 @@
+# 결정 기록 "만료 알림 실행"(12/07, #303·#312): 평일 한국 시각 10:00 하루 한 번.
+# 서버 시간대(UTC)는 바꾸지 않는다. Persistent=true: 꺼져 있어 놓친 실행은 켜진 뒤 한 번.
+# 적용 뒤 확인: systemctl list-timers haven-cert-expiry.timer (다음 실행이 한국 시각 10:00인지 결과에 남긴다)
+[Unit]
+Description=Haven certificate expiry check, weekdays 10:00 Asia/Seoul
+
+[Timer]
+OnCalendar=Mon..Fri 10:00 Asia/Seoul
+Persistent=true
+Unit=haven-cert-expiry.service
+
+[Install]
+WantedBy=timers.target

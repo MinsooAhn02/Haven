@@ -23,6 +23,7 @@
                 "iam:GetUser",
                 "iam:GetRole",
                 "iam:ListUserPolicies",
+                "iam:ListGroupsForUser",
                 "iam:GetUserPolicy",
                 "iam:ListAttachedUserPolicies",
                 "iam:ListRolePolicies",

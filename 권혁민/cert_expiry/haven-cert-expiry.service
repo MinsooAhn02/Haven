@@ -1,0 +1,21 @@
+# Haven 인증서 만료 점검 (심화 6.5, EXP-01~03). web-1 /etc/systemd/system/ 에 둔다(배치는 이민성).
+# 결과는 journald: journalctl -u haven-cert-expiry
+# 종료 코드 0 정상·알림 보냄, 1 확인 실패 있음, 2 메일 발송 실패 → 0이 아니면 systemctl status에 실패로 보인다.
+[Unit]
+Description=Haven certificate expiry check
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=haven
+Group=haven
+# HAVEN_MAIL_FROM·HAVEN_SES_REGION(앱과 같은 SES 설정)
+EnvironmentFile=/etc/haven/haven.env
+# ALERT_TO=받는 주소(쉼표로 여러 개). SES에서 인증된 주소여야 한다
+EnvironmentFile=/etc/haven/cert-expiry.env
+ExecStart=/srv/haven/venv/bin/python /srv/haven/current/권혁민/cert_expiry/cert_expiry_check.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

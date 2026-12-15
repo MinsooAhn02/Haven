@@ -1,0 +1,8 @@
+{
+  "csrf_mode": "valid",
+  "fields": {
+    "title": "[WAF-09] 수정 경계값 시험 글",
+    "body": "WAF-09 수정 경계값 시험용 글입니다.",
+    "protected_note": "WAF-09 수정 시험 전 보호 메모"
+  }
+}

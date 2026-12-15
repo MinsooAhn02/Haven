@@ -18,7 +18,7 @@
 | 케이스 | 직렬화 body | 앱 | WAF | 확인할 것 |
 |---|---|---|---|---|
 | `APP11-NOTE-8191` | 8,191바이트 | 302(저장) | ALLOW | 요청 로그 `result=ok` |
-| `APP11-NOTE-8192` | 8,192바이트 | 302(저장) | ALLOW | 앱 한도와 같아서 저장. 요청 로그 `result=ok` |
+| `APP11-NOTE-8192` | 8,192바이트 | 302(저장) | COUNT | 앱 한도와 같아서 저장. 요청 로그 `result=ok`. WAF `SizeRestrictions_BODY` Count는 8,192바이트부터 걸린다(#436 12/15 운영 사이트 사전 시험). 막지는 않음 |
 | `APP11-NOTE-8193-EDIT` | 8,193바이트(8,191 시험 글 수정) | 413 | COUNT | 앱 미들웨어가 거부(요청 로그 `result=denied`), 글은 그대로. Nginx 한도는 16k라 Nginx가 아니라 앱이 거부. WAF `SizeRestrictions_BODY`는 11/20 결정대로 Count라 막지 않고 셈 |
 
 - 정리 케이스 2개가 같은 실행 끝에 8,191·8,192 시험 글을 지운다. 그래서 서버에서 저장된 글을 화면으로 열어 보지는 않는다. 한글·메모가 그대로 저장되는지는 아래 사전 시험과 `ENC-08` 브라우저 시험으로 본다.
@@ -34,7 +34,9 @@ python request_verify.py run --target <사이트 주소> --allowlist fixtures/al
 ```
 
 - `<사이트 주소>`는 `allowlist_aws.json`에 있는 주소. 공통 비밀번호는 실행할 때 입력한다(기록하지 않음).
-- WAF 판정은 실행 뒤 WAF 로그와 대조한다(`correlate`). 케이스는 `verification_mode`를 기본값(`manual_required`)으로 두었다.
+- WAF 판정은 실행 뒤 WAF 로그와 대조한다(`correlate`). 케이스 3개는 `verification_mode`를 `http_only`로 둔다(기본값 `manual_required`면 로그 대조 뒤에도 판정이 `UNKNOWN`으로 남음, #435 권혁민 리뷰).
+- WAF 기대값 `COUNT`는 "WAF는 통과시키고 Count 규칙이 기록됨"이라 `ALLOW`보다 엄격하게 본다(권혁민 CLI 판정).
+- 권혁민 #436(`권혁민/fixtures/cases_aws_waf09.json`)은 꽉 찬 500바이트 한글 메모 묶음이고, 이 묶음은 한글 본문과 짧은 메모라 서로 보완한다. 크기 맞춤 파일 이름(`pad_note_*.json`)이 같으니 `--fixture-dir`로 폴더를 구분한다.
 
 ## 사전 시험 (Claude, 클라우드 시험 환경, 12/15)
 
@@ -43,4 +45,5 @@ python request_verify.py run --target <사이트 주소> --allowlist fixtures/al
 - 8,193 수정은 요청 로그 `result=denied`. 정리를 뺀 판으로 따로 돌려 보니 413 뒤에도 8,191 글의 본문 길이·수정 시각·메모가 그대로였다.
 - 저장된 글은 한글 제목·본문과 보호 메모가 그대로 열림.
 - AWS 대상 설정(`allowlist_aws.json`)으로 사전 검사(`--dry-run`)도 통과(HTTP 없음).
-- 로컬에는 WAF가 없어 WAF 판정은 `UNKNOWN`. AWS에서 `WAF-09`로 판정한다.
+- `run` 단계의 판정은 `UNKNOWN`(WAF·앱 로그 대조 전). 로컬에는 WAF가 없어 대조하지 않았다. AWS에서 `correlate`로 대조하면 `http_only`라 PASS/FAIL이 정해진다.
+- 12/15 수정(#435 권혁민 리뷰) 뒤 다시 돌린 결과도 같다: 302·302·413, 기대 일치 3/3, 정리 2/2, AWS 대상 사전 검사 통과.

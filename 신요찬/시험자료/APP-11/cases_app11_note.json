@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "suite_id": "haven-aws-app11-note-001",
+  "suite_kind": "regression",
+  "cases": [
+    {
+      "case_id": "APP11-NOTE-8191",
+      "phase": 3,
+      "category": "body_boundary",
+      "method": "POST",
+      "path": "/posts/new/",
+      "auth_role": "member_a",
+      "input_reference": "pad_note_8191.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "note": "직렬화 body 8,191바이트(한글 제목·본문·보호 메모, CSRF 포함). 한도 이내라 저장",
+      "capture_post_id": true
+    },
+    {
+      "case_id": "APP11-NOTE-8192",
+      "phase": 3,
+      "category": "body_boundary",
+      "method": "POST",
+      "path": "/posts/new/",
+      "auth_role": "member_a",
+      "input_reference": "pad_note_8192.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "note": "직렬화 body 8,192바이트. 앱 한도와 같아서 저장. WAF 본문 검사 한도(8KB) 안",
+      "capture_post_id": true
+    },
+    {
+      "case_id": "APP11-NOTE-8193-EDIT",
+      "phase": 3,
+      "category": "body_boundary",
+      "method": "POST",
+      "path": "/posts/{post_id}/edit/",
+      "auth_role": "member_a",
+      "input_reference": "pad_note_8193.json",
+      "expected_app": {
+        "http_status": 413
+      },
+      "expected_waf": "COUNT",
+      "max_requests": 1,
+      "note": "직렬화 body 8,193바이트로 8,191 시험 글을 수정. 앱 미들웨어가 413(body_too_large)으로 거부하고 글은 그대로여야 함(작성·수정 같은 한도). AWS 도구 규칙상 작성 주소는 302(글 ID 캡처)만 허용해서 초과 시험은 수정 주소로 보냄. WAF SizeRestrictions_BODY는 Count라 막지 않고 셈(11/20 결정)",
+      "post_reference": "APP11-NOTE-8191"
+    }
+  ],
+  "cleanup_cases": [
+    {
+      "case_id": "APP11-CLEANUP-8191",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_a",
+      "input_reference": "post_delete_valid.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "8191바이트 시험 글 정리(보호 메모 포함)",
+      "post_reference": "APP11-NOTE-8191",
+      "after_case": "APP11-NOTE-8191"
+    },
+    {
+      "case_id": "APP11-CLEANUP-8192",
+      "phase": 3,
+      "category": "crud",
+      "method": "POST",
+      "path": "/posts/{post_id}/delete/",
+      "auth_role": "member_a",
+      "input_reference": "post_delete_valid.json",
+      "expected_app": {
+        "http_status": 302
+      },
+      "expected_waf": "ALLOW",
+      "max_requests": 1,
+      "verification_mode": "http_only",
+      "note": "8192바이트 시험 글 정리(보호 메모 포함)",
+      "post_reference": "APP11-NOTE-8192",
+      "after_case": "APP11-NOTE-8192"
+    }
+  ]
+}

@@ -1,112 +1,107 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1076" viewBox="0 0 1400 1076" role="img" aria-label="Haven 인증·인가 구조도 초안"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#555"/></marker></defs><rect width="1400" height="1076" fill="#fff"/><g font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" fill="#222">
-<text x="51" y="51" font-size="38" font-weight="700" text-anchor="start" fill="#222">Haven 인증·인가 구조도</text>
-<text x="52" y="85" font-size="21" font-weight="400" text-anchor="start" fill="#444">인증: 누구인지 확인  /  인가: 무엇을 할 수 있는지 확인</text>
-<path d="M51 105H1350" stroke="#ccc"/>
-<text x="52" y="139" font-size="25" font-weight="700" text-anchor="start" fill="#222">1. 팀원 및 서버의 AWS 접근</text>
-<rect x="53" y="159" width="180" height="77" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="143" y="187.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">팀원</text>
-<text x="143" y="211.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">개인 IAM 계정</text>
-<rect x="272" y="159" width="237" height="77" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="390.5" y="187.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">본인 확인 (MFA)</text>
-<text x="390.5" y="211.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">비밀번호 + 추가 인증</text>
-<rect x="549" y="159" width="298" height="77" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="698" y="187.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">업무별 권한 (IAM 정책)</text>
-<text x="698" y="211.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">필요한 AWS 작업만 허용</text>
-<rect x="886" y="159" width="463" height="77" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="1117.5" y="187.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">AWS 자원 관리</text>
-<text x="1117.5" y="211.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">승인되지 않은 작업은 거부</text>
-<path d="M233 197H272" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M509 197H549" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M847 197H886" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="53" y="284" width="253" height="105" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="179.5" y="314.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">Web 서버 역할</text>
-<text x="179.5" y="338.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">키 조회 허용</text>
-<text x="179.5" y="362.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">보호 메모 암호화·복호화</text>
-<rect x="393" y="284" width="270" height="105" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="528" y="314.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">SSM Parameter Store</text>
-<text x="528" y="338.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">암호화 키 v1 · v2 보관</text>
-<text x="528" y="362.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">신규 암호화에는 v2 사용</text>
-<rect x="750" y="284" width="284" height="105" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="892" y="314.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">KMS</text>
-<text x="892" y="338.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">저장된 키 보호·복호화</text>
-<text x="892" y="362.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">서울 SSM·지정 경로로 제한</text>
-<rect x="1147" y="284" width="202" height="105" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="1248" y="314.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">DB 서버 역할</text>
-<text x="1248" y="338.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">SSM 키 조회 거부</text>
-<text x="1248" y="362.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">KMS 복호화 거부</text>
-<path d="M306 337H393" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="349" y="326" font-size="16" font-weight="400" text-anchor="middle" fill="#222">키 요청</text>
-<path d="M663 337H750" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="707" y="326" font-size="16" font-weight="400" text-anchor="middle" fill="#222">복호화</text>
-<path d="M1147 337H1055" fill="none" stroke="#555" stroke-width="1.8" stroke-dasharray="6 5"/>
-<path d="M1042 332l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.8"/>
-<text x="1097" y="326" font-size="17" font-weight="700" text-anchor="middle" fill="#222">차단</text>
-<path d="M528 389V413H179V389" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="352" y="436" font-size="17" font-weight="400" text-anchor="middle" fill="#444">복호화된 키를 Web 서버로 전달</text>
-<text x="52" y="466" font-size="18" font-weight="700" text-anchor="start" fill="#222">보안 목적</text>
-<text x="149" y="466" font-size="17" font-weight="400" text-anchor="start" fill="#444">DB 서버가 해킹당해도 DB 서버 권한으로는 암호화 키를 가져갈 수 없도록 차단한다.</text>
-<path d="M51 485H1350" stroke="#ccc"/>
-<text x="52" y="519" font-size="25" font-weight="700" text-anchor="start" fill="#222">2. 홈페이지 이용자의 접근</text>
-<rect x="53" y="602" width="196" height="87" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="151" y="635.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">홈페이지 이용자</text>
-<text x="151" y="659.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">로그인 요청</text>
-<rect x="296" y="602" width="288" height="87" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="440" y="623.5" font-size="22" font-weight="700" text-anchor="middle" fill="#222">Web 서버 (Django)</text>
-<text x="440" y="647.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">로그인으로 회원 확인</text>
-<text x="440" y="671.5" font-size="18" font-weight="400" text-anchor="middle" fill="#444">게시글별 접근 권한 검사</text>
-<path d="M249 645H296" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M584 645H635V565H691" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M635 615H691" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M635 645V665H674" fill="none" stroke="#555" stroke-width="1.8" stroke-dasharray="6 5"/>
-<path d="M677 660l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.8"/>
-<path d="M635 665V715H674" fill="none" stroke="#555" stroke-width="1.8" stroke-dasharray="6 5"/>
-<path d="M677 710l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.8"/>
-<rect x="691" y="545" width="658" height="41" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="708" y="571.5" font-size="19" font-weight="700" text-anchor="start" fill="#222">게시글 작성자</text>
-<text x="945" y="571.5" font-size="18" font-weight="400" text-anchor="start" fill="#444">자신의 보호 메모 조회·수정 허용</text>
-<rect x="691" y="595" width="658" height="41" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="708" y="621.5" font-size="19" font-weight="700" text-anchor="start" fill="#222">공유 대상 회원</text>
-<text x="945" y="621.5" font-size="18" font-weight="400" text-anchor="start" fill="#444">공유된 본문·첨부만 허용 / 보호 메모 거부</text>
-<rect x="691" y="645" width="658" height="41" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="708" y="671.5" font-size="19" font-weight="700" text-anchor="start" fill="#222">비로그인·공유받지 않은 회원</text>
-<text x="945" y="671.5" font-size="18" font-weight="400" text-anchor="start" fill="#444">보호 메모 조회·수정 거부</text>
-<rect x="691" y="695" width="658" height="41" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="708" y="721.5" font-size="19" font-weight="700" text-anchor="start" fill="#222">운영 관리자</text>
-<text x="945" y="721.5" font-size="18" font-weight="400" text-anchor="start" fill="#444">관리자 권한만으로 보호 메모 접근 불가</text>
-<text x="52" y="765" font-size="18" font-weight="700" text-anchor="start" fill="#222">보안 목적</text>
-<text x="149" y="765" font-size="17" font-weight="400" text-anchor="start" fill="#444">로그인하거나 관리자 권한이 있어도 타인의 보호 메모를 임의로 읽을 수 없도록 제한한다.</text>
-<path d="M51 785H1350" stroke="#ccc"/>
-<text x="52" y="819" font-size="25" font-weight="700" text-anchor="start" fill="#222">3. 데이터베이스 접근</text>
-<rect x="53" y="860" width="213" height="96" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="159.5" y="898" font-size="22" font-weight="700" text-anchor="middle" fill="#222">Web 서버</text>
-<text x="159.5" y="922" font-size="18" font-weight="400" text-anchor="middle" fill="#444">앱 실행 · 배포 작업</text>
-<rect x="309" y="860" width="296" height="96" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="457" y="886" font-size="22" font-weight="700" text-anchor="middle" fill="#222">서버 상호 인증 (mTLS)</text>
-<text x="457" y="910" font-size="18" font-weight="400" text-anchor="middle" fill="#444">서로 인증서 확인</text>
-<text x="457" y="934" font-size="18" font-weight="400" text-anchor="middle" fill="#444">암호화 통신 + DB 비밀번호</text>
-<rect x="649" y="860" width="269" height="96" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="783.5" y="886" font-size="22" font-weight="700" text-anchor="middle" fill="#222">DB 서버 (PostgreSQL)</text>
-<text x="783.5" y="910" font-size="18" font-weight="400" text-anchor="middle" fill="#444">EC2 db-1</text>
-<text x="783.5" y="934" font-size="18" font-weight="400" text-anchor="middle" fill="#444">보호 메모는 암호문으로 저장</text>
-<path d="M266 908H309" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M605 908H649" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M918 908H946V862H973" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M946 903H973" fill="none" stroke="#555" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M946 908V946H956" fill="none" stroke="#555" stroke-width="1.8" stroke-dasharray="6 5"/>
-<path d="M959 941l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.8"/>
-<rect x="973" y="845" width="376" height="35" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="984" y="868" font-size="18" font-weight="700" text-anchor="start" fill="#222">haven_app</text>
-<text x="1339" y="868" font-size="17" font-weight="400" text-anchor="end" fill="#444">앱 데이터 처리</text>
-<rect x="973" y="886" width="376" height="35" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="984" y="909" font-size="18" font-weight="700" text-anchor="start" fill="#222">haven_owner</text>
-<text x="1339" y="909" font-size="17" font-weight="400" text-anchor="end" fill="#444">배포 시 DB 구조 변경</text>
-<rect x="973" y="928" width="376" height="35" rx="5" fill="#fff" stroke="#666" stroke-width="1.6"/>
-<text x="984" y="951" font-size="18" font-weight="700" text-anchor="start" fill="#222">미승인 계정·인증서</text>
-<text x="1339" y="951" font-size="17" font-weight="400" text-anchor="end" fill="#444">접속 거부</text>
-<text x="52" y="991" font-size="18" font-weight="700" text-anchor="start" fill="#222">보안 목적</text>
-<text x="149" y="991" font-size="17" font-weight="400" text-anchor="start" fill="#444">게시글 저장·조회·수정은 일반 DB 계정으로, 테이블 생성·변경은 별도 계정으로 제한하여 무단 변경을 방지한다.</text>
-<path d="M51 1013H1350" stroke="#ccc"/>
-<text x="52" y="1037" font-size="17" font-weight="400" text-anchor="start" fill="#444">실선: 접근 허용 / 점선 및 ×: 접근 차단</text>
-<text x="1349" y="1037" font-size="17" font-weight="400" text-anchor="end" fill="#444">2026.12.16 설정 기준 · 초안</text>
-<text x="52" y="1060" font-size="17" font-weight="700" text-anchor="start" fill="#222">보안 목적: AWS 관리 권한, 홈페이지 이용 권한, DB 접근 권한을 각각 분리하여 허용된 범위에서만 접근할 수 있도록 한다.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1608" viewBox="0 0 800 1608" role="img" aria-label="Haven 인증·인가 구조도 초안"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#444"/></marker></defs><rect width="800" height="1608" fill="white"/><g font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans CJK KR, sans-serif" fill="#222">
+<text x="30" y="44" font-size="32" font-weight="700" text-anchor="start">Haven 인증·인가 구조도</text>
+<text x="30" y="76" font-size="19" font-weight="400" text-anchor="start">인증: 누구인지 확인 / 인가: 무엇을 할 수 있는지 확인</text>
+<path d="M28 96H772" stroke="#bbb"/>
+<text x="30" y="129" font-size="25" font-weight="700" text-anchor="start">1. 팀원 및 서버의 AWS 접근</text>
+<rect x="30" y="150" width="202" height="80" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="131" y="185" font-size="20" font-weight="700" text-anchor="middle">팀원</text>
+<text x="131" y="210" font-size="18" font-weight="400" text-anchor="middle">개인 IAM 계정</text>
+<rect x="265" y="150" width="237" height="80" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="383.5" y="185" font-size="20" font-weight="700" text-anchor="middle">본인 확인 (MFA)</text>
+<text x="383.5" y="210" font-size="18" font-weight="400" text-anchor="middle">비밀번호 + 추가 인증</text>
+<rect x="535" y="150" width="235" height="80" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="652.5" y="185" font-size="20" font-weight="700" text-anchor="middle">업무별 권한 (IAM)</text>
+<text x="652.5" y="210" font-size="18" font-weight="400" text-anchor="middle">필요한 작업만 허용</text>
+<path d="M232 190H265" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M502 190H535" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="30" y="266" width="224" height="110" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="142" y="303.5" font-size="20" font-weight="700" text-anchor="middle">Web 서버 역할</text>
+<text x="142" y="328.5" font-size="18" font-weight="400" text-anchor="middle">키 조회 허용</text>
+<text x="142" y="353.5" font-size="18" font-weight="400" text-anchor="middle">보호 메모 암호화·복호화</text>
+<rect x="288" y="266" width="224" height="110" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="400" y="303.5" font-size="18" font-weight="700" text-anchor="middle">SSM Parameter Store</text>
+<text x="400" y="328.5" font-size="18" font-weight="400" text-anchor="middle">암호화 키 v1·v2 보관</text>
+<text x="400" y="353.5" font-size="18" font-weight="400" text-anchor="middle">신규 암호화는 v2</text>
+<rect x="546" y="266" width="224" height="110" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="658" y="303.5" font-size="20" font-weight="700" text-anchor="middle">KMS</text>
+<text x="658" y="328.5" font-size="18" font-weight="400" text-anchor="middle">저장된 키 보호·복호화</text>
+<text x="658" y="353.5" font-size="18" font-weight="400" text-anchor="middle">서울 SSM·지정 경로 제한</text>
+<path d="M254 321H288" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M512 321H546" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M400 376V399H142V376" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="271" y="423" font-size="18" font-weight="400" text-anchor="middle">복호화된 키를 Web 서버로 전달</text>
+<rect x="546" y="428" width="224" height="77" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="658" y="461.5" font-size="20" font-weight="700" text-anchor="middle">DB 서버 역할</text>
+<text x="658" y="486.5" font-size="18" font-weight="400" text-anchor="middle">SSM·KMS 키 접근 거부</text>
+<path d="M658 428V394" fill="none" stroke="#555" stroke-width="1.7" stroke-dasharray="6 5"/>
+<path d="M653 382l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.7"/>
+<text x="542" y="414" font-size="18" font-weight="700" text-anchor="end">차단</text>
+<text x="30" y="537" font-size="19" font-weight="700" text-anchor="start">보안 목적</text>
+<text x="30" y="565" font-size="19" font-weight="400" text-anchor="start">DB 서버가 해킹당해도 DB 서버 권한으로는</text>
+<text x="30" y="590" font-size="19" font-weight="400" text-anchor="start">암호화 키를 가져갈 수 없도록 차단한다.</text>
+<path d="M28 606H772" stroke="#bbb"/>
+<text x="30" y="639" font-size="25" font-weight="700" text-anchor="start">2. 홈페이지 이용자의 접근</text>
+<rect x="30" y="659" width="274" height="76" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="167" y="692" font-size="20" font-weight="700" text-anchor="middle">홈페이지 이용자</text>
+<text x="167" y="717" font-size="18" font-weight="400" text-anchor="middle">로그인 요청</text>
+<rect x="342" y="659" width="428" height="76" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="556" y="692" font-size="20" font-weight="700" text-anchor="middle">Web 서버 (Django)</text>
+<text x="556" y="717" font-size="18" font-weight="400" text-anchor="middle">회원 확인 및 게시글별 접근 권한 검사</text>
+<path d="M304 697H342" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M556 735V760H50V929" fill="none" stroke="#555" stroke-width="1.7"/>
+<rect x="85" y="770" width="685" height="53" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="427.5" y="791.5" font-size="20" font-weight="700" text-anchor="middle">게시글 작성자</text>
+<text x="427.5" y="816.5" font-size="18" font-weight="400" text-anchor="middle">자신의 보호 메모 조회·수정 허용</text>
+<path d="M50 796H85" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="85" y="831" width="685" height="53" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="427.5" y="852.5" font-size="20" font-weight="700" text-anchor="middle">공유 대상 회원</text>
+<text x="427.5" y="877.5" font-size="18" font-weight="400" text-anchor="middle">공유된 본문·첨부만 허용 / 보호 메모 거부</text>
+<path d="M50 857H85" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="85" y="892" width="685" height="53" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="427.5" y="913.5" font-size="20" font-weight="700" text-anchor="middle">비로그인·공유받지 않은 회원</text>
+<text x="427.5" y="938.5" font-size="18" font-weight="400" text-anchor="middle">보호 메모 조회·수정 거부</text>
+<path d="M50 918H67" fill="none" stroke="#555" stroke-width="1.7" stroke-dasharray="6 5"/>
+<path d="M70 913l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.7"/>
+<rect x="85" y="953" width="685" height="53" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="427.5" y="974.5" font-size="20" font-weight="700" text-anchor="middle">운영 관리자</text>
+<text x="427.5" y="999.5" font-size="18" font-weight="400" text-anchor="middle">관리자 권한만으로 보호 메모 접근 불가</text>
+<path d="M50 979H67" fill="none" stroke="#555" stroke-width="1.7" stroke-dasharray="6 5"/>
+<path d="M70 974l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.7"/>
+<text x="30" y="1030" font-size="19" font-weight="700" text-anchor="start">보안 목적</text>
+<text x="30" y="1058" font-size="19" font-weight="400" text-anchor="start">로그인하거나 관리자 권한이 있어도</text>
+<text x="30" y="1083" font-size="19" font-weight="400" text-anchor="start">다른 회원의 보호 메모를 임의로 읽지 못하도록 제한한다.</text>
+<path d="M28 1098H772" stroke="#bbb"/>
+<text x="30" y="1130" font-size="25" font-weight="700" text-anchor="start">3. 데이터베이스 접근</text>
+<rect x="30" y="1150" width="195" height="87" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="127.5" y="1188.5" font-size="20" font-weight="700" text-anchor="middle">Web 서버</text>
+<text x="127.5" y="1213.5" font-size="18" font-weight="400" text-anchor="middle">앱 실행·배포</text>
+<rect x="257" y="1150" width="252" height="87" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="383" y="1176" font-size="20" font-weight="700" text-anchor="middle">상호 인증 (mTLS)</text>
+<text x="383" y="1201" font-size="18" font-weight="400" text-anchor="middle">서로 인증서 확인</text>
+<text x="383" y="1226" font-size="18" font-weight="400" text-anchor="middle">암호화 통신</text>
+<rect x="541" y="1150" width="229" height="87" rx="4" fill="white" stroke="#666" stroke-width="1.5"/>
+<text x="655.5" y="1176" font-size="20" font-weight="700" text-anchor="middle">DB 서버</text>
+<text x="655.5" y="1201" font-size="18" font-weight="400" text-anchor="middle">PostgreSQL (EC2)</text>
+<text x="655.5" y="1226" font-size="18" font-weight="400" text-anchor="middle">보호 메모 암호문 저장</text>
+<path d="M225 1194H257" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M509 1194H541" fill="none" stroke="#555" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="30" y="1265" font-size="20" font-weight="700" text-anchor="start">DB 계정 권한 (비밀번호와 인증서 확인)</text>
+<text x="30" y="1303" font-size="19" font-weight="700" text-anchor="start">haven_app</text>
+<text x="298" y="1303" font-size="19" font-weight="400" text-anchor="start">게시글 저장·조회·수정 등</text>
+<path d="M30 1314H770" stroke="#ddd"/>
+<text x="30" y="1341" font-size="19" font-weight="700" text-anchor="start">haven_owner</text>
+<text x="298" y="1341" font-size="19" font-weight="400" text-anchor="start">배포 시 테이블 생성·변경</text>
+<path d="M30 1352H770" stroke="#ddd"/>
+<text x="30" y="1379" font-size="19" font-weight="700" text-anchor="start">미승인 계정·인증서</text>
+<text x="298" y="1379" font-size="19" font-weight="400" text-anchor="start">접속 거부</text>
+<path d="M741 1367l10 10m-10 0l10 -10" fill="none" stroke="#555" stroke-width="1.7"/>
+<path d="M30 1390H770" stroke="#ddd"/>
+<text x="30" y="1420" font-size="19" font-weight="700" text-anchor="start">보안 목적</text>
+<text x="30" y="1448" font-size="19" font-weight="400" text-anchor="start">게시글 저장·조회·수정은 일반 DB 계정으로, 테이블 생성·변경은</text>
+<text x="30" y="1473" font-size="19" font-weight="400" text-anchor="start">별도 계정으로 제한하여 무단 변경을 방지한다.</text>
+<path d="M28 1490H772" stroke="#bbb"/>
+<text x="30" y="1519" font-size="19" font-weight="400" text-anchor="start">실선: 접근 허용 / 점선 및 ×: 접근 차단</text>
+<text x="30" y="1551" font-size="19" font-weight="700" text-anchor="start">AWS 관리 권한, 홈페이지 이용 권한, DB 접근 권한을</text>
+<text x="30" y="1576" font-size="19" font-weight="700" text-anchor="start">각각 분리하여 허용된 범위에서만 접근하도록 한다.</text>
+<text x="770" y="1598" font-size="16" font-weight="400" text-anchor="end">2026.12.16 설정 기준 · 초안</text>
 </g></svg>

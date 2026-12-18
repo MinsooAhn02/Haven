@@ -1,0 +1,135 @@
+# ENC-10 A1 로그 검사 전체 출력 (12/18 11:35까지 KST, web-1 root, 실행 이민성)
+# 같은 폴더 "ENC-10 6 A1 검사 명령(실행본).txt"를 실행한 출력을 조장이 글자로 복사해 준 것. 값은 출력하지 않고 개수만 나온다.
+# 서버 이름은 이 출력에 없다(프롬프트 줄을 뺀 복사본).
+
+== sources (lines)
+  journald since 2026-12-09 15:00:00 UTC
+  journald(haven): 41205
+  /var/log/haven/app.log: 1594
+  /var/log/haven/app.log.1: 6511
+  /var/log/haven/app.log.2.gz: 6709
+  /var/log/haven/app.log.3.gz: 6024
+  /var/log/haven/app.log.4.gz: 6759
+  /var/log/haven/app.log.5.gz: 6520
+  /var/log/haven/app.log.6.gz: 6935
+  /var/log/haven/app.log.7.gz: 6015
+  /var/log/nginx/access.log: 1343
+  /var/log/nginx/access.log.1: 6003
+  /var/log/nginx/access.log.10.gz: 6623
+  /var/log/nginx/access.log.11.gz: 567
+  /var/log/nginx/access.log.12.gz: 6897
+  /var/log/nginx/access.log.13.gz: 6440
+  /var/log/nginx/access.log.14.gz: 19135
+  /var/log/nginx/access.log.2.gz: 6175
+  /var/log/nginx/access.log.3.gz: 5711
+  /var/log/nginx/access.log.4.gz: 6422
+  /var/log/nginx/access.log.5.gz: 6188
+  /var/log/nginx/access.log.6.gz: 6311
+  /var/log/nginx/access.log.7.gz: 5832
+  /var/log/nginx/access.log.8.gz: 11548
+  /var/log/nginx/access.log.9.gz: 5840
+  /var/log/nginx/error.log: 2
+  /var/log/nginx/error.log.1: 1
+  /var/log/nginx/error.log.10.gz: 20
+  /var/log/nginx/error.log.11.gz: 15
+  /var/log/nginx/error.log.12.gz: 4
+  /var/log/nginx/error.log.13.gz: 2
+  /var/log/nginx/error.log.14.gz: 1
+  /var/log/nginx/error.log.2.gz: 13
+  /var/log/nginx/error.log.3.gz: 1
+  /var/log/nginx/error.log.4.gz: 3
+  /var/log/nginx/error.log.5.gz: 6
+  /var/log/nginx/error.log.6.gz: 2
+  /var/log/nginx/error.log.7.gz: 1
+  /var/log/nginx/error.log.8.gz: 1
+  /var/log/nginx/error.log.9.gz: 2
+== session keys in DB (expect 0 in logs)
+  session keys checked: 260 / found in logs: 0
+== secret values (expect 0)
+  note key v1 (base64): 0
+  note key v1 (base64 no pad): 0
+  note key v1 (hex): 0
+  note key v2 (base64): 0
+  note key v2 (base64 no pad): 0
+  note key v2 (hex): 0
+  private key haven_app.key line 1: 0
+  private key haven_app.key line 2: 0
+  private key haven_app.key line 3: 0
+  private key haven_app.key line 4: 0
+  private key haven_app.key line 5: 0
+  private key haven_app.key line 6: 0
+  private key haven_app.key line 7: 0
+  private key haven_app.key line 8: 0
+  private key haven_app.key line 9: 0
+  private key haven_app.key line 10: 0
+  private key haven_app.key line 11: 0
+  private key haven_app.key line 12: 0
+  private key haven_app.key line 13: 0
+  private key haven_app.key line 14: 0
+  private key haven_app.key line 15: 0
+  private key haven_app.key line 16: 0
+  private key haven_app.key line 17: 0
+  private key haven_app.key line 18: 0
+  private key haven_app.key line 19: 0
+  private key haven_app.key line 20: 0
+  private key haven_app.key line 21: 0
+  private key haven_app.key line 22: 0
+  private key haven_app.key line 23: 0
+  private key haven_app.key line 24: 0
+  private key haven_app.key line 25: 0
+  private key haven_owner.key line 1: 0
+  private key haven_owner.key line 2: 0
+  private key haven_owner.key line 3: 0
+  private key haven_owner.key line 4: 0
+  private key haven_owner.key line 5: 0
+  private key haven_owner.key line 6: 0
+  private key haven_owner.key line 7: 0
+  private key haven_owner.key line 8: 0
+  private key haven_owner.key line 9: 0
+  private key haven_owner.key line 10: 0
+  private key haven_owner.key line 11: 0
+  private key haven_owner.key line 12: 0
+  private key haven_owner.key line 13: 0
+  private key haven_owner.key line 14: 0
+  private key haven_owner.key line 15: 0
+  private key haven_owner.key line 16: 0
+  private key haven_owner.key line 17: 0
+  private key haven_owner.key line 18: 0
+  private key haven_owner.key line 19: 0
+  private key haven_owner.key line 20: 0
+  private key haven_owner.key line 21: 0
+  private key haven_owner.key line 22: 0
+  private key haven_owner.key line 23: 0
+  private key haven_owner.key line 24: 0
+  private key haven_owner.key line 25: 0
+  checked 56 values (note key versions: v1,v2)
+== memo plaintext markers (expect 0)
+  marker 1: 0
+  marker 2: 0
+  marker 3: 0
+  marker 4: 0
+  marker 5: 0
+  marker 6: 0
+  marker 7: 0
+  marker 8: 0
+  marker 9: 0
+  marker 10: 0
+  marker 11: 0
+== [reference] secret-like words (attack/test inputs can contain these; check if not 0)
+  sessionid= 0
+  csrftoken= 0
+  csrfmiddlewaretoken 0
+  password= 0
+  Cookie: 1
+  Set-Cookie 1
+  DB_PASSWORD 0
+  DJANGO_SECRET_KEY 0
+  PRIVATE KEY 0
+  protected_note= 0
+  base64 44-char strings 0
+== APP-08 request log fields
+  request log lines: 5465
+  fields: action actor_id client_request_id elapsed_ms method path request_id resource_id result run_id status trace_id ts view
+  risky field names: none
+== RESULT: PASS | reference words: 2 (look)
+exit=0

@@ -1,0 +1,176 @@
+# ENC-10 A1 검사 명령 (12/18 조장 실행본, web-1 root에서 붙여 넣기)
+# 읽기만 한다. 키·세션 값은 메모리에서만 비교하고 화면·파일에 쓰지 않는다. 출력은 개수와 파일·줄 번호뿐.
+# 사전 시험: 가짜 로그·가짜 키로 깨끗하면 PASS, 일부러 넣은 키·개인키 줄·세션 키·메모 문구·위험 필드를 모두 잡고 값은 출력하지 않음을 확인(신요찬·Claude, 클라우드 시험 환경).
+
+/srv/haven/venv/bin/python - <<'PY'
+import base64, glob, gzip, json, os, re, subprocess, sys
+from urllib.parse import quote
+
+# ENC-10 / APP-08 log scan for web-1. Reads logs line by line. Prints counts only.
+# Never prints a key, a private key, a session key or a log line (only file name + line numbers on a hit).
+HAVEN_ENV = "/etc/haven/haven.env"
+SITE_CONF = "/etc/haven/site.conf"
+APP_ROOT = "/srv/haven/current"
+VENV_PY = "/srv/haven/venv/bin/python"
+TLS_KEYS = "/etc/haven/tls/*.key"
+LOG_FILES = ["/var/log/haven/app.log*", "/var/log/nginx/access.log*", "/var/log/nginx/error.log*"]
+JOURNAL_SINCE = "2026-12-09 15:00:00 UTC"  # = 2026-12-10 00:00 KST (protected memo deploy day)
+
+
+def env_file(path, names=None):
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            k, sep, v = line.rstrip("\n").partition("=")
+            k = k.strip()
+            if sep and k and not k.startswith("#") and (names is None or k in names):
+                out[k] = v.strip().strip('"').strip("'")
+    return out
+
+
+def session_keys():
+    app = os.path.join(APP_ROOT, env_file(SITE_CONF, {"APP_SUBDIR"}).get("APP_SUBDIR", ""))
+    env = dict(os.environ)
+    env.update(env_file(HAVEN_ENV))
+    code = "from django.contrib.sessions.models import Session as S; print(*S.objects.values_list('session_key', flat=True), sep=chr(10))"
+    r = subprocess.run(["runuser", "-u", "haven", "--", VENV_PY, "manage.py", "shell", "-c", code],
+                       cwd=app, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return {l for l in r.stdout.splitlines() if re.fullmatch(r"[a-z0-9]{32,40}", l)}
+
+
+def sources():
+    p = subprocess.Popen(["journalctl", "-u", "haven", "--no-pager", "-o", "cat", "--since", JOURNAL_SINCE],
+                         stdout=subprocess.PIPE, text=True, errors="replace")
+    yield "journald(haven)", p.stdout
+    p.wait()
+    for pattern in LOG_FILES:
+        for path in sorted(glob.glob(pattern)):
+            opener = gzip.open if path.endswith(".gz") else open
+            with opener(path, "rt", encoding="utf-8", errors="replace") as f:
+                yield path, f
+
+
+def main():
+    cfg = env_file(HAVEN_ENV, {"HAVEN_NOTE_KEY_VERSIONS", "HAVEN_NOTE_KEY_REGION", "HAVEN_NOTE_KEY_PREFIX"})
+    versions = [v for v in cfg.get("HAVEN_NOTE_KEY_VERSIONS", "").split(",") if v]
+    prefix = cfg.get("HAVEN_NOTE_KEY_PREFIX") or "/haven/encryption/"
+
+    secret = {}  # label -> needle, memory only
+    import boto3
+    ssm = boto3.client("ssm", region_name=cfg.get("HAVEN_NOTE_KEY_REGION") or None)
+    for v in versions:
+        value = ssm.get_parameter(Name=prefix + v, WithDecryption=True)["Parameter"]["Value"].strip()
+        secret[f"note key {v} (base64)"] = value
+        secret[f"note key {v} (base64 no pad)"] = value.rstrip("=")
+        secret[f"note key {v} (hex)"] = base64.b64decode(value).hex()
+    for kp in sorted(glob.glob(TLS_KEYS)):
+        with open(kp, encoding="ascii", errors="replace") as f:
+            body = [l.strip() for l in f if l.strip() and not l.startswith("-----")]
+        for n, line in enumerate(body, 1):
+            if len(line) >= 40:
+                secret[f"private key {os.path.basename(kp)} line {n}"] = line
+    memo = ["\uac00\uc0c1 \uba54\ubaa8", "\uac00\uc0c1 \ubcf4\ud638 \uba54\ubaa8", "ENC02-1211a-MEMO", "INT-04 \ubcf4\ud638 \uba54\ubaa8", "\ud0a4 \uad50\uccb4 \uc2dc\ud5d8", "\ud55c\uae00\uacfc \uae30\ud638"]
+    memo += [quote(m) for m in memo if not m.isascii()]
+    names = ["sessionid=", "csrftoken=", "csrfmiddlewaretoken", "password=", "Cookie:", "Set-Cookie",
+             "DB_PASSWORD", "DJANGO_SECRET_KEY", "PRIVATE KEY", "protected_note="]
+    sess = session_keys()
+
+    b64_44 = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])")
+    tok = re.compile(r"(?<![a-z0-9])[a-z0-9]{32,40}(?![a-z0-9])")
+    hit_secret = {k: 0 for k in secret}
+    hit_memo = [0] * len(memo)
+    hit_name = {k: 0 for k in names}
+    sess_found, b64_count, lines_by_src, where = set(), 0, {}, {}
+    req_lines, req_keys = 0, set()
+
+    def note_where(label, src, n):
+        rows = where.setdefault(label, {}).setdefault(src, [])
+        if len(rows) < 5:
+            rows.append(n)
+
+    for src, fh in sources():
+        n = 0
+        for n, line in enumerate(fh, 1):
+            for label, needle in secret.items():
+                if needle in line:
+                    hit_secret[label] += line.count(needle)
+                    note_where(label, src, n)
+            for i, m in enumerate(memo):
+                if m in line:
+                    hit_memo[i] += line.count(m)
+            for nm in names:
+                if nm in line:
+                    hit_name[nm] += line.count(nm)
+            b64_count += len(b64_44.findall(line))
+            if sess:
+                for t in tok.findall(line):
+                    if t in sess:
+                        sess_found.add(t)
+                        note_where("session key", src, n)
+            if '"request_id"' in line and "{" in line:
+                try:
+                    d = json.loads(line[line.find("{"):])
+                except ValueError:
+                    d = None
+                if isinstance(d, dict):
+                    req_lines += 1
+                    req_keys |= set(d)
+        lines_by_src[src] = n
+
+    bad, note = 0, 0
+    print("== sources (lines)")
+    print(f"  journald since {JOURNAL_SINCE}")
+    for src, n in lines_by_src.items():
+        print(f"  {src}: {n}")
+    if not any(lines_by_src.values()):
+        print("  NO LOG TEXT FOUND -> stop, check paths")
+        return 2
+
+    print("== session keys in DB (expect 0 in logs)")
+    if sess is None:
+        print("  session key read failed - session check skipped")
+        bad += 1
+    else:
+        print(f"  session keys checked: {len(sess)} / found in logs: {len(sess_found)}")
+        bad += len(sess_found)
+        for src, rows in where.get("session key", {}).items():
+            print(f"    found in {src} at lines {rows}")
+
+    print("== secret values (expect 0)")
+    for label, c in hit_secret.items():
+        bad += c
+        print(f"  {label}: {c}")
+        for src, rows in where.get(label, {}).items():
+            print(f"    found in {src} at lines {rows}")
+    print(f"  checked {len(secret)} values (note key versions: {','.join(versions) or 'none'})")
+
+    print("== memo plaintext markers (expect 0)")
+    for i, c in enumerate(hit_memo, 1):
+        bad += c
+        print(f"  marker {i}: {c}")
+
+    print("== [reference] secret-like words (attack/test inputs can contain these; check if not 0)")
+    for nm, c in hit_name.items():
+        note += c
+        print(f"  {nm} {c}")
+    note += b64_count
+    print(f"  base64 44-char strings {b64_count}")
+
+    print("== APP-08 request log fields")
+    print(f"  request log lines: {req_lines}")
+    print(f"  fields: {' '.join(sorted(req_keys))}")
+    risky = sorted(k for k in req_keys if any(w in k.lower() for w in ("body", "password", "cookie", "session", "token", "secret", "note", "query")))
+    print(f"  risky field names: {' '.join(risky) or 'none'}")
+    bad += len(risky)
+
+    print("== RESULT:", "PASS" if bad == 0 else f"CHECK ({bad} hits) - send this output to Yochan",
+          f"| reference words: {note}" + (" (look)" if note else ""))
+    return 0 if bad == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PY
+echo "exit=$?"

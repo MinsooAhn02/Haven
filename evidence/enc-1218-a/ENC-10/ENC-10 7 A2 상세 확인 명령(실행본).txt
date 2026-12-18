@@ -1,0 +1,84 @@
+# ENC-10 A2 상세 확인 명령 (12/18 조장 실행본, web-1 root)
+# applog_check.py가 처음 위치 1건만 보여 줘서, 걸린 줄을 모두 값은 가린 채 보려고 쓴 것. 읽기만 한다.
+# 쿼리는 파라미터 이름과 값의 길이·종류만, IP·이메일·user:pass@는 가림. 실제 applog_check.py와 가짜 로그로 건수·처음 위치가 같은지 확인함.
+
+python3 - <<'PY'
+import glob, gzip, json, os, re
+from datetime import datetime, timedelta, timezone
+KST = timezone(timedelta(hours=9))
+D0 = datetime(2026, 12, 11, tzinfo=KST); D1 = datetime(2026, 12, 19, tzinfo=KST)
+LONG = re.compile(r"[A-Za-z0-9]{32,}")
+RUN = re.compile(r"[A-Za-z0-9_-]{20,}")
+IPV4 = re.compile(r"(?:^|(?<=[^\d.]))(\d{1,3}\.){3}\d{1,3}(?=[^\d.]|$)")
+MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+GACC = re.compile(r'\[(\d\d/[A-Za-z]{3}/\d{4}:\d\d:\d\d:\d\d [+-]\d{4})\] "([A-Z]+) ([^ "]*)[^"]*" (\d{3}) \S+ "([^"]*)"(?: "([^"]*)")?')
+def kind(t):
+    if t.isdigit(): return "num"
+    if re.fullmatch(r"[0-9a-f]+", t): return "hex"
+    if re.fullmatch(r"[a-z0-9]+", t): return "lower+num"
+    if re.fullmatch(r"[A-Za-z0-9]+", t): return "alnum"
+    if t[:1] == "/" or t[:3].upper() == "%2F": return "path"
+    if t[:4].lower() == "http": return "url"
+    return "text"
+def shape(v):
+    return v if (v.isdigit() and len(v) <= 6) else "<%d:%s>" % (len(v), kind(v))
+def clean(s, n=None, pat=RUN):
+    if s is None: return None
+    s = MAIL.sub("<MAIL>", IPV4.sub("<IP>", str(s)))
+    s = pat.sub(lambda x: "<LEN%d:%s>" % (len(x.group()), kind(x.group())), s)
+    return s[:n] if n else s
+def query(q):
+    out = []
+    for part in q.split("&"):
+        if not part: continue
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out.append("%s=%s" % (clean(k, 40), shape(v)))
+        else:
+            out.append("(noname)%s" % shape(part))
+    return "&".join(out)
+def url(u, pat=RUN):
+    if u in ("", "-"): return u
+    base, q = (u.split("?", 1) + [""])[:2]
+    base = re.sub(r"//[^/@]*@", "//<USERINFO>@", base)
+    return clean(base, 150, pat) + ("?" + query(q) if "?" in u else "")
+files = sorted(glob.glob("/var/log/haven/app.log*"))
+print("FILES", len(files), " ".join(os.path.basename(f) for f in files))
+cnt = {"METHOD": 0, "LONG": 0, "S500": 0}
+for f in files:
+    op = gzip.open if f.endswith(".gz") else open
+    with op(f, "rt", encoding="utf-8", errors="replace") as fh:
+        for n, line in enumerate(fh, 1):
+            where = "%s:%d" % (os.path.basename(f), n)
+            i = line.find('{"ts":')
+            if i > 0 and not line[:i].rstrip().endswith(":"):
+                i = -1
+            if i < 0:
+                a = GACC.search(line)
+                if not a: continue
+                try: at = datetime.strptime(a.group(1), "%d/%b/%Y:%H:%M:%S %z")
+                except ValueError: continue
+                if not (D0 <= at < D1): continue
+                tgt, ref = a.group(3), a.group(5)
+                q = tgt.split("?", 1)[1] if "?" in tgt else ""
+                rq = ref.split("?", 1)[1] if "?" in ref else ""
+                if LONG.search(q) or LONG.search(rq):
+                    cnt["LONG"] += 1
+                    print("LONG  ", where, at.astimezone(KST).strftime("%m-%d %H:%M:%S KST"), a.group(2), url(tgt, LONG), a.group(4), "| ref:", url(ref), "| ua:", clean(a.group(6), 120))
+                continue
+            try: e = json.loads(line[i:])
+            except ValueError: continue
+            if not isinstance(e, dict): continue
+            try: t = datetime.strptime(e.get("ts", ""), "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError): continue
+            if not (D0 <= t < D1): continue
+            k = t.astimezone(KST).strftime("%m-%d %H:%M:%S KST")
+            me = e.get("method")
+            if not (isinstance(me, str) and me.isupper() and me.isalpha()):
+                cnt["METHOD"] += 1
+                print("METHOD", where, k, repr(clean(me, 40, LONG)), clean(e.get("path"), 120, LONG), e.get("status"), e.get("view"), e.get("action"))
+            if e.get("status") == 500:
+                cnt["S500"] += 1
+                print("S500  ", where, k, e.get("method"), clean(e.get("path"), 120, LONG), e.get("view"), e.get("action"), e.get("request_id"))
+print("COUNT", cnt)
+PY

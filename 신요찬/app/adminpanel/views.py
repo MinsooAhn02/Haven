@@ -1,6 +1,6 @@
 """제한된 계정 관리 화면 (명세 2.2, 2회차 화면 계약 3·4장).
 
-- 운영 관리자 전용 권한이 있어야 접근. 없으면 403, 비로그인 302. is_staff만으로는 안 됨(명세 3.2).
+- 운영 관리자 전용 권한이 있어야 접근. 없으면 비로그인 포함 모두 404(permissions.py). is_staff만으로는 안 됨(명세 3.2).
 - 계정 목록에는 username, is_active, date_joined, last_login만 넘긴다(비밀번호·이메일·본문 없음).
 - 운영 관리자·최고 관리자·자기 자신은 상태 변경 대상이 아니다.
 """
@@ -21,8 +21,8 @@ PAGE_SIZE = 20
 STATUS_VALUES = {"true": True, "false": False}
 
 
-@require_GET
 @manage_required
+@require_GET
 def account_list(request):
     queryset = (
         members()
@@ -43,8 +43,8 @@ def account_list(request):
     return render(request, "adminpanel/accounts.html", {"accounts": accounts, "page_obj": page_obj})
 
 
-@require_POST
 @manage_required
+@require_POST
 def account_status(request, pk):
     target = get_object_or_404(get_user_model(), pk=pk)
     is_active = STATUS_VALUES.get(request.POST.get("is_active", ""))
@@ -59,8 +59,8 @@ def account_status(request, pk):
     return redirect("adminpanel:accounts")
 
 
-@require_GET
 @events_required
+@require_GET
 def account_events(request):
     page_obj = Paginator(services.account_events(), PAGE_SIZE).get_page(request.GET.get("page"))
     events = [SimpleNamespace(**services.parse_event(e)) for e in page_obj.object_list]

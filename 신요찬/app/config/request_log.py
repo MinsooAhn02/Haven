@@ -153,8 +153,18 @@ class RequestLogMiddleware:
 
 
 def csrf_failure(request, reason=""):
-    """CSRF 실패를 로그 action에 표시하고 Django 기본 화면(403_csrf.html)을 그대로 쓴다."""
+    """CSRF 실패를 로그 action에 표시하고 Django 기본 화면(403_csrf.html)을 그대로 쓴다.
+
+    관리자 경로는 운영 관리자가 아니면 404로 답한다. CSRF 검사가 view보다 먼저라, 여기서 403을 주면
+    토큰 없는 POST만으로 관리자 경로가 있다는 것이 드러난다(adminpanel/permissions.py와 같은 이유).
+    """
+    from django.http import Http404
     from django.views.csrf import csrf_failure as django_csrf_failure
 
+    from adminpanel.permissions import is_any_operator
+
     mark(request, "csrf_failure")
+    match = request.resolver_match
+    if match is not None and match.namespace == "adminpanel" and not is_any_operator(request.user):
+        raise Http404
     return django_csrf_failure(request, reason=reason)

@@ -1,7 +1,7 @@
 """APP-03 다른 사람 기록 접근 404·DB 불변, APP-04 비로그인 거부, 메서드 405."""
 import re
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 
 from posts.models import Post
@@ -90,7 +90,11 @@ class AnonymousAccessTests(TestCase):
         self.assertEqual((res.status_code, res.content), (200, b"ok"))
 
     def test_admin_root_goes_to_limited_account_admin_not_django_admin(self):
-        # /admin/ 은 제한된 계정 관리로 연결된다. Django 기본 관리자 사이트의 화면은 없다(명세 2.2).
+        # /admin/ 은 운영 관리자에게만 제한된 계정 관리로 연결된다. Django 기본 관리자 사이트의 화면은 없다(명세 2.2).
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
+        operator = User.objects.create_user("root_path_operator")
+        operator.user_permissions.add(*Permission.objects.filter(content_type__app_label="adminpanel"))
+        self.client.force_login(operator)
         self.assertRedirects(self.client.get("/admin/"), "/admin/accounts/", fetch_redirect_response=False)
         for path in ("/admin/login/", "/admin/auth/user/", "/admin/auth/user/1/password/"):
             with self.subTest(path=path):

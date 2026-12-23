@@ -45,6 +45,8 @@ class ServerErrorPageTests(TestCase):
             res = self.client.get("/boom/")
         self.assertEqual(res.status_code, 500)
         self.assertNotIn(b"internal-secret-detail", res.content)
+        self.assertIn("일시적인 오류가 발생했습니다", res.content.decode())
+        self.assertNotIn(b"500", res.content)  # 화면에 오류 번호를 적지 않는다
 
     def test_real_urlconf_uses_this_handler(self):
         self.assertEqual(urls.handler500, "config.errors.server_error")

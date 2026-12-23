@@ -14,5 +14,6 @@ def server_error(request, template_name="500.html"):
     try:
         template = loader.get_template(template_name)
     except TemplateDoesNotExist:
-        return HttpResponseServerError(b"<h1>Server Error (500)</h1>", content_type="text/html")
+        # 500.html이 없을 때만 쓰는 예비 화면. 오류 번호를 적지 않는다(12/22 피드백).
+        return HttpResponseServerError("<h1>일시적인 오류가 발생했습니다</h1>", content_type="text/html; charset=utf-8")
     return HttpResponseServerError(template.render({"request_id": getattr(request, "haven_request_id", None)}))

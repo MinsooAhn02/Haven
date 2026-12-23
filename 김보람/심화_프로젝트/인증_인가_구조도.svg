@@ -108,6 +108,6 @@
 <text x="132" y="1000" font-size="19" font-weight="400" text-anchor="start">게시글 저장·조회·수정은 일반 DB 계정으로, 테이블 생성·변경은 별도 계정으로 제한하여 무단 변경을 방지한다.</text>
 <path d="M30 1018H1110" stroke="#b5b5b5"/>
 <text x="32" y="1043" font-size="18" font-weight="400" text-anchor="start">실선: 접근 허용 / 점선 및 ×: 접근 차단</text>
-<text x="1108" y="1043" font-size="17" font-weight="400" text-anchor="end">2026.12.16 설정 기준 · 초안</text>
+<text x="1108" y="1043" font-size="17" font-weight="400" text-anchor="end">2026.12.16 설정 기준</text>
 <text x="32" y="1072" font-size="19" font-weight="700" text-anchor="start">AWS 관리 권한, 홈페이지 이용 권한, DB 접근 권한을 각각 분리하여 허용된 범위에서만 접근할 수 있도록 한다.</text>
 </g></svg>

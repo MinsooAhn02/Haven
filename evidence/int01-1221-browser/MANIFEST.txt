@@ -1,0 +1,25 @@
+INT-01 2026-12-21 브라우저 공개 증거 목록
+시험 글: 196 / 계정 A: puruentest1, B: puruentest2, C: puruentest3
+원본 파일은 사용자 제공 대화 첨부이며 ZIP에는 공개용 사본만 포함. 서버 제공 INT01.zip은 포함하지 않음.
+주의: 파일명 시각은 캡처 파일명 기준이며 실제 HTTP 요청시각과 동일하다고 단정하지 않음.
+가림: 14-11-09 인프라 원격 IP, 14-12-33 Set-Cookie 및 요청 헤더, 14-39-21 비밀번호 자동입력 영역.
+14-12-33의 X-Request-ID는 서버 대조용으로 남겨둠. 공개 범위가 제한된다면 추가 가림 필요.
+
+원본 파일명 | 공개 파일명 | 시험 근거 | 공개 사본 SHA256
+bandicam 2026-12-21 14-08-58-604.webp | bandicam 2026-12-21 14-08-58-604.png | 새 글 입력·Network Keep log 설정 | 261cd7f7d69e2219c059666fd622fef20363c8497eef770b0018290a1c69c036
+bandicam 2026-12-21 14-10-18-566.webp | bandicam 2026-12-21 14-10-18-566.png | 196번 작성 성공·보호 메모 표시 | 0421173765d4a8ad7f67ac1a019f4c5e8e5ee3a579b5ab1d8c1baa31bd70335e
+bandicam 2026-12-21 14-11-09-124.webp | bandicam 2026-12-21 14-11-09-124.png | 저장 POST 302 확인 | a7e93519b8233910ac3f61b0d6306f76e0d07025ea467dff1562523d48312fac
+bandicam 2026-12-21 14-12-33-654.webp | bandicam 2026-12-21 14-12-33-654.png | 저장 POST X-Request-ID 확인 | 0f093228ba4c49f3fb5c9ef0f2c280e2e6b03762c06c07d3384129e5d41d9e3a
+bandicam 2026-12-21 14-28-51-834.webp | bandicam 2026-12-21 14-28-51-834.png | 소유자 메모 재확인 | 2bce3008d2718a1aedcb74f5d589fda9f183b613d783e513f2c59b1e5fa3fc2a
+bandicam 2026-12-21 14-36-58-387.webp | bandicam 2026-12-21 14-36-58-387.png | B 공유 완료 | 777bcc893dae0d599976e54be570ee927d9787eabebe70173e88c3bc889ad689
+bandicam 2026-12-21 14-37-45-024.webp | bandicam 2026-12-21 14-37-45-024.png | B 상세에서 보호 메모 미표시 | 81c5a4ca22cef21b0e68db8e1ffc19c1e4fb32fcbc20f89376aa41d818475283
+bandicam 2026-12-21 14-38-46-504.webp | bandicam 2026-12-21 14-38-46-504.png | C 직접 접근 404 | 8bf8b0d0461a412765baea98480b353782065e45e7986b34267d873e7dcdfefa
+bandicam 2026-12-21 14-39-21-906.webp | bandicam 2026-12-21 14-39-21-906.png | 비로그인 로그인 이동 | 9d22972c14f917bc4a1ca40134c7dadc00fe3e47d5d5ded16725c907233aa79d
+bandicam 2026-12-21 14-41-54-008.webp | bandicam 2026-12-21 14-41-54-008.png | 수정 화면 기존 메모 채움 | f33dcb6c938d0aa967c8be0e8166600abfa555ee7caade781d04deafb75bf378
+bandicam 2026-12-21 14-42-32-339.webp | bandicam 2026-12-21 14-42-32-339.png | 본문 수정·메모 유지 | c035b2f13fc2801b83df05a377bfcbb99fc57ec2e34200cebabb3cdf6f4ce9c1
+bandicam 2026-12-21 14-44-53-102.webp | bandicam 2026-12-21 14-44-53-102.png | 500바이트 저장 | 0e4a0079027e6c16a54d176dcb55ecc622f7917d722ca83a2b0376de176b3228
+bandicam 2026-12-21 14-45-38-306.webp | bandicam 2026-12-21 14-45-38-306.png | 501바이트 거부 문구 | 8d2b491b3b9a2af3f65297e295c815b67fa8488b00a892934a2f0301cd3a877e
+bandicam 2026-12-21 14-46-50-454.webp | bandicam 2026-12-21 14-46-50-454.png | 501바이트 거부 후 기존 메모 유지 | bbf4adf1690eb09afceea0d6c6116af6793833d7e315cc142c09482692280df2
+bandicam 2026-12-21 14-48-20-153.webp | bandicam 2026-12-21 14-48-20-153.png | 빈 값 저장 후 메모 영역 없음 | 5629712f3afd672e590d08969d5806d4e7486e8c27927f235526c5be9429c185
+bandicam 2026-12-21 14-50-32-510.webp | bandicam 2026-12-21 14-50-32-510.png | 수정 폼의 메모 빈 값 | 92a0b87b3897cc25785d0edf4f4c4d74233abbcb3eadfd9421f235934613b4b5
+bandicam 2026-12-21 14-51-24-302.webp | bandicam 2026-12-21 14-51-24-302.png | 빈 메모 상태에서 본문 수정 | 37f520ab644f37c23f24927cb03dd0e0e665d361f950a8f958ce6d002f7f00a9

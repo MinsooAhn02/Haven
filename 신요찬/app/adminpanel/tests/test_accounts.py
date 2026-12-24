@@ -1,4 +1,4 @@
-"""APP-07 일반 회원 관리자 접근 403, APP-09 운영 관리자 범위, UI-03 상태 변경·감사 원자성 (명세 3.2, 8.1)."""
+"""APP-07 일반 회원 관리자 접근 404(없는 주소와 같음, 비교는 test_hidden.py), APP-09 운영 관리자 범위, UI-03 상태 변경·감사 원자성 (명세 3.2, 8.1)."""
 import json
 from unittest import mock
 
@@ -39,40 +39,41 @@ class AdminBase(TestCase):
 class AccessBoundaryTests(AdminBase):
     pages = ("/admin/accounts/", "/admin/account-events/")
 
-    def test_app07_member_gets_403(self):
+    def test_app07_member_gets_404(self):
         client = self.as_user(self.a)
         for path in self.pages:
             with self.subTest(path=path):
                 res = client.get(path)
-                self.assertEqual(res.status_code, 403)
-                self.assertTemplateUsed(res, "403.html")
+                self.assertEqual(res.status_code, 404)
+                self.assertTemplateUsed(res, "404.html")
 
     def test_app07_member_cannot_change_status(self):
         res = self.as_user(self.a).post(f"/admin/accounts/{self.b.pk}/status/", {"is_active": "false"})
-        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.status_code, 404)
         self.b.refresh_from_db()
         self.assertTrue(self.b.is_active)
         self.assertFalse(LogEntry.objects.exists())
 
-    def test_anonymous_redirected_to_login(self):
+    def test_anonymous_gets_404(self):
+        """로그인 화면으로 보내면(302) 관리자 경로가 있다는 것이 드러난다."""
         for path in self.pages:
             with self.subTest(path=path):
-                self.assertRedirects(self.client.get(path), f"/accounts/login/?next={path}", fetch_redirect_response=False)
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_superuser_is_not_operator(self):
         """명세 2.2: 복구용 최고권한 계정은 일반 운영 흐름에 포함하지 않는다."""
         client = self.as_user(self.root)
         for path in self.pages:
             with self.subTest(path=path):
-                self.assertEqual(client.get(path).status_code, 403)
+                self.assertEqual(client.get(path).status_code, 404)
 
     def test_is_staff_alone_is_not_operator(self):
         """명세 3.2: is_staff만으로 작업을 허용하지 않는다."""
         client = self.as_user(self.staff_only)
         for path in self.pages:
             with self.subTest(path=path):
-                self.assertEqual(client.get(path).status_code, 403)
-        self.assertEqual(client.post(f"/admin/accounts/{self.b.pk}/status/", {"is_active": "false"}).status_code, 403)
+                self.assertEqual(client.get(path).status_code, 404)
+        self.assertEqual(client.post(f"/admin/accounts/{self.b.pk}/status/", {"is_active": "false"}).status_code, 404)
         self.b.refresh_from_db()
         self.assertTrue(self.b.is_active)
 
@@ -81,15 +82,15 @@ class AccessBoundaryTests(AdminBase):
         viewer = grant(User.objects.create_user("viewer_only"), EVENTS)
         cases = [
             (manager, "/admin/accounts/", 200),
-            (manager, "/admin/account-events/", 403),
-            (viewer, "/admin/accounts/", 403),
+            (manager, "/admin/account-events/", 404),
+            (viewer, "/admin/accounts/", 404),
             (viewer, "/admin/account-events/", 200),
         ]
         for user, path, status in cases:
             with self.subTest(user=user.username, path=path):
                 self.assertEqual(self.as_user(user).get(path).status_code, status)
         res = self.as_user(viewer).post(f"/admin/accounts/{self.b.pk}/status/", {"is_active": "false"})
-        self.assertEqual(res.status_code, 403)
+        self.assertEqual(res.status_code, 404)
         self.b.refresh_from_db()
         self.assertTrue(self.b.is_active)
 
@@ -111,7 +112,7 @@ class AccessBoundaryTests(AdminBase):
     def test_inactive_operator_session_rejected(self):
         client = self.as_user(self.op)
         User.objects.filter(pk=self.op.pk).update(is_active=False)
-        self.assertEqual(client.get("/admin/accounts/").status_code, 302)
+        self.assertEqual(client.get("/admin/accounts/").status_code, 404)
 
     def test_status_get_is_405(self):
         self.assertEqual(self.as_user(self.op).get(f"/admin/accounts/{self.b.pk}/status/").status_code, 405)

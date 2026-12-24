@@ -9,3 +9,4 @@ db1_백업_013256Z_1032,db1_복원_haven_restore_check_v2-9_1034.png | 0,61,366,
 db1_행뽑기_9행_해시a1a3_v2-9_1045.png | 0,19,366,54; 0,392,366,429 | 2880x556 | 0 | fbff33bfcc6bf3c3bd29df9093427d751ebc14051c84ffd718f106d97c9af013
 KEY-08_web1_복원키복호화_SAME_1112.png | 0,14,350,49;0,422,350,457 | 2466x570 | 0 | 3739f3dd6ae49492b1d0d4478dabd940b07811b5505ff4aef567917a958ac9bd
 KEY-09_web1_v1only_nokey_SAME_1058.png | 0,21,352,57;0,154,352,193;0,461,352,500;0,766,352,806;0,120,104,154 | 2880x1004 | 0 | b504ff2460fddc81ca16cdb80e119a4fa154290e5354c645c621cdd7633166c2
+4_CloudShell_권한회수확인_403_1127.png | No masking required (민철 확인) | 2756x274 | N/A | 6afbb41991cf5dfce7b61c9bd4a05dd46a71ecafbbd88cdc4de259ecd26daad4

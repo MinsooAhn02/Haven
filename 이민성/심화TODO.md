@@ -7,7 +7,7 @@
 
 ## 내가 낼 결과물
 
-- [ ] HTTPS 설정, 접속 화면, 인증서 검증 결과 (2-2)
+- [x] HTTPS 설정, 접속 화면, 인증서 검증 결과 (2-2) → 12/23 가림본 검토 통과, [`evidence/approved-1223-a/HTTPS`](../evidence/approved-1223-a/HTTPS): `HTTPS01_a`(브라우저 자물쇠), `HTTPS01_b`(인증서 뷰어, SHA-256 지문만 가림), `HTTPS02`(80→301, TLSv1.3 검증 OK, TLS 1.1 이하 거부), `HTTPS03`(ALB 리스너), `TLS06_04_05`(내부 DB 구간 TLS·이름 검증, TLS06과 같은 파일). 근거 기록은 아래 "기존 ALB·ACM HTTPS 증거 정리" 줄
 - [ ] 최종 시스템 구성도 (3-2)
 
 ## 주차별 할 일
